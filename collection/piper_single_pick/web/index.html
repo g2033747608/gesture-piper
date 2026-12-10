@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piper 单臂采集</title>
+<link rel="stylesheet" href="/web/style.css">
+<main>
+  <header><h1>Piper 单臂采集</h1><p>双相机试录 · 电机控制关闭</p></header>
+  <section class="views" aria-label="相机预览">
+    <figure><figcaption>抓取场景 <small id="sceneState">等待 Ubuntu 相机</small></figcaption><div class="screen"><img id="scene" hidden alt="Ubuntu 场景相机实时画面"></div></figure>
+    <figure><figcaption>操作手 <small id="gesture">等待电脑摄像头</small></figcaption><div class="screen"><video id="hand" autoplay muted playsinline></video></div></figure>
+  </section>
+  <div class="toolbar">
+    <label>人手摄像头 <select id="device"><option value="">浏览器默认</option></select></label>
+    <button id="connect">开启人手相机</button>
+    <button id="start" disabled>开始试录</button>
+    <button id="save" disabled>结束并保存</button>
+  </div>
+  <p id="message" role="status">先确认两个预览显示的是各自的相机，再开始试录。</p>
+</main>
+<script type="module" src="/web/app.js"></script>
+</html>

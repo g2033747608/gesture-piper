@@ -1,0 +1,7 @@
+Flask==3.0.3
+numpy==1.24.4
+opencv-python-headless>=4.8,<4.12
+pyarrow==17.0.0
+av==12.3.0
+piper-sdk==0.7.0a1; sys_platform == "linux"
+python-can==4.5.0; sys_platform == "linux"

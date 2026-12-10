@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PiPER · 单臂抓放</title>
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/collection.css?v=20261122-layout">
+<style>.piper-page [hidden]{display:none!important}</style>
+</head><body class="piper-page"><main>
+<header class="station-header"><h1>PiPER · 单臂抓放</h1><label id="station-mode-field" hidden>任务模式
+<select id="station-mode"><option value="single">单臂任务</option><option value="dual">双臂任务</option></select></label>
+<p id="connection">连接工作站中…</p><output id="startup-state" role="status">等待启动状态</output></header>
+<div class="console-layout">
+  <section class="console-panel scene-panel" aria-labelledby="scene-title">
+    <div class="panel-heading"><h2 id="scene-title">场景预览</h2><label for="view">相机 <select id="view"></select></label></div>
+    <figure><div class="preview scene-preview"><img id="scene" alt="机械臂场景摄像头画面"></div><figcaption>机械臂端摄像头</figcaption></figure>
+    <div class="start-pose-area"><h3>正式采集起点</h3>
+      <div class="buttons"><button disabled id="home">回初态并张爪（会运动）</button><button disabled id="teach" hidden>记录任务起点</button><button disabled id="check">检查起点</button></div>
+      <output id="pose"></output>
+    </div>
+  </section>
+  <section class="console-panel hand-panel" aria-labelledby="hand-title">
+    <div class="panel-heading"><h2 id="hand-title">人手与遥操</h2><span class="muted">笔记本摄像头 · 镜像预览</span></div>
+    <figure><div class="preview hand-preview"><video id="hand" autoplay muted playsinline aria-label="人手摄像头镜像画面"></video></div></figure>
+    <div class="gesture-status">
+      <div><h3>手势识别</h3><output id="gesture">等待摄像头</output></div>
+      <div><h3>绑定状态</h3><output id="binding">请启动摄像头并张掌绑定</output></div>
+    </div>
+    <div class="buttons teleop-actions"><button disabled id="camera">启动人手摄像头</button><button disabled id="arm" class="primary">启用遥操</button><button disabled id="pause">停止并保持 · Esc</button></div>
+    <div class="motion-options">
+      <label for="hand-select">控制手<select disabled id="hand-select"><option value="auto">自动绑定唯一张掌的手</option><option value="left">MediaPipe 左手</option><option value="right">MediaPipe 右手</option></select></label>
+      <label for="motion-speed">映射比例<select disabled id="motion-speed"><option>正在加载配置</option></select></label>
+    </div>
+    <p id="gesture-help" class="gesture-help">张掌绑定。握拳原地夹取，接触后握拳升降，🤟 平移。放好木块后持续张掌松开。</p>
+    <output id="trial-limits" class="muted"></output>
+    <div class="dispatch-area"><h3>指令与暂停</h3><output id="dispatch">尚未下发</output>
+      <output id="pause-reason"></output><output id="stop-state" role="status">尚未请求停止</output>
+      <button type="button" id="takeover" hidden>在此页接管控制</button>
+      <p id="notice" role="status"></p>
+    </div>
+    <div class="dispatch-area" aria-label="控制传输状态">
+      <h3>传输状态</h3><output id="transport-state">控制服务：连接中</output>
+      <output id="transmission-metrics" style="white-space:pre-line">等待识别与反馈</output>
+      <h3>最近异常与限幅</h3><output id="transport-history" style="white-space:pre-line">暂无记录</output>
+      <small id="limits-source"></small>
+      <button type="button" onclick="location.reload()">重新连接页面</button>
+    </div>
+    <small class="safety-note">暂停后需重新启用遥操。保持依赖电源、驱动和通信；本按钮不能替代硬件安全装置。</small>
+  </section>
+  <aside class="device-sidebar">
+    <section class="console-panel feedback-panel" aria-labelledby="feedback-title">
+      <h2 id="feedback-title">机械臂反馈</h2><output id="feedback">等待反馈</output>
+      <div class="position-readouts">
+        <output id="actual-position">实测 XYZ（mm）：等待反馈</output>
+        <output id="target-position">最近目标 XYZ（mm）：尚未下发</output>
+        <output id="motion-displacement">本次启用后实测位移（mm）：尚未启用</output>
+      </div>
+    </section>
+    <section class="console-panel recording-panel" aria-labelledby="record-title">
+      <div class="panel-heading"><h2 id="record-title">示范录制</h2><output id="phase"></output></div>
+      <label class="note-field" for="note">物体摆放 / 结束原因<input id="note" autocomplete="off"></label>
+      <div class="buttons record-actions"><button disabled id="start">开始录制</button><button disabled id="success">标记成功</button><button disabled id="failure">标记失败</button><button disabled id="abandoned">放弃本条</button></div>
+      <div class="buttons save-actions"><button disabled id="save">保存本条</button><button disabled id="partial">保留不完整记录</button></div>
+      <output id="journal"></output><button disabled id="exit">退出采集</button>
+    </section>
+  </aside>
+</div>
+</main><script type="module" src="/assets/shared-station.js"></script></body></html>

@@ -1,0 +1,475 @@
+{
+  "motion": {
+    "axis_map": [
+      1,
+      2,
+      3
+    ],
+    "speed_m_s": 0.075,
+    "max_step_m": 0.008,
+    "sdk_speed_percent": 8,
+    "max_tracking_error_m": 0.012,
+    "cartesian_move_mode": 0,
+    "control_policy": {
+      "target_lead_m": 0.009,
+      "command_accel_m_s2": 0.5,
+      "stall_timeout_s": 1.2,
+      "progress_m": 0.0002,
+      "speed_soft_mrad_s": 400,
+      "speed_hard_mrad_s": 800,
+      "speed_confirm_s": 0.08,
+      "scene_camera_required_for_control": false,
+      "speed_feedback_max_age_s": 0.15,
+      "stall_lead_fraction": 0.9,
+      "command_jerk_m_s3": 0.7
+    },
+    "max_control_dt_s": 0.05,
+    "speed_presets": [
+      {
+        "label": "精细",
+        "scale": 0.6
+      },
+      {
+        "label": "标准",
+        "scale": 0.8
+      },
+      {
+        "label": "快速",
+        "scale": 1.0
+      }
+    ],
+    "command_send_hz": 50
+  },
+  "workspace": {
+    "workspace_mode": "table_floor_only",
+    "workspace_min_m": null,
+    "workspace_max_m": null,
+    "table_z_m": 0.0,
+    "tool_drop_below_flange_m": 0.082061,
+    "table_clearance_m": 0.02
+  },
+  "joints": {
+    "joint_limits_rad": [
+      [
+        -2.6179938779914944,
+        2.6179938779914944
+      ],
+      [
+        0.0,
+        3.141592653589793
+      ],
+      [
+        -2.9670597283903604,
+        0.0
+      ],
+      [
+        -1.7453292519943295,
+        1.7453292519943295
+      ],
+      [
+        -1.2217304763960306,
+        1.1868238913561442
+      ],
+      [
+        -3.141592653589793,
+        3.141592653589793
+      ]
+    ],
+    "max_joint_delta_rad": null,
+    "max_orientation_error_rad": 0.08726646259971647
+  },
+  "gripper": {
+    "gripper_motion_enabled": true,
+    "gripper_speed_m_s": 0.006,
+    "gripper_min_m": 0.035,
+    "gripper_max_m": 0.1,
+    "gripper_command_max_m": 0.08,
+    "gripper_sdk_units_per_m": 1000000,
+    "gripper_effort_raw": 300,
+    "fixed_gripper_tolerance_m": 0.0005,
+    "gripper_policy": {
+      "object_width_m": 0.04,
+      "object_tolerance_m": 0.004,
+      "object_upper_tolerance_m": 0.007,
+      "release_confirm_s": 0.5,
+      "contact_effort_raw": 100,
+      "contact_confirm_s": 0.3,
+      "contact_still_m": 0.0003,
+      "contact_gap_m": 0.0005,
+      "max_target_lead_m": 0.002,
+      "close_timeout_s": 12.0,
+      "enable_timeout_s": 1.0
+    }
+  },
+  "stop": {
+    "max_feedback_age_s": 0.15,
+    "watchdog_s": 0.25,
+    "max_command_age_s": 0.15
+  },
+  "recording": {
+    "commissioned": false,
+    "start_tolerance": {
+      "joint_rad": 0.035,
+      "xyz_m": 0.005,
+      "rpy_rad": 0.035,
+      "width_m": 0.002,
+      "still_time_s": 0.5,
+      "still_joint_rad": 0.005,
+      "still_xyz_m": 0.001,
+      "still_width_m": 0.001
+    },
+    "data_quality": {
+      "camera_max_age_s": 0.5,
+      "recording_frame_gap_s": 0.5,
+      "scene_camera_startup_retries": 2,
+      "scene_camera_retry_delay_s": 1.0
+    }
+  },
+  "metadata": {
+    "kind": "following_trial_v3",
+    "can": "can1",
+    "firmware": "S-V1.9-0",
+    "onsite_confirmed": true,
+    "tool_id": "piper-follower-large-gripper-wrist-camera",
+    "camera_mount": "wrist"
+  },
+  "diagnostics": {
+    "initialization": {
+      "kind": "supported_q23_rise_v1",
+      "can": "can1",
+      "firmware": "S-V1.9-0",
+      "park_bounds_deg": [
+        [
+          -1,
+          2
+        ],
+        [
+          -2.5,
+          0.5
+        ],
+        [
+          -0.5,
+          2.5
+        ],
+        [
+          -5,
+          2
+        ],
+        [
+          19,
+          26
+        ],
+        [
+          -16,
+          -8
+        ]
+      ],
+      "waypoints_q23_deg": [
+        [
+          0.3,
+          -0.3
+        ],
+        [
+          25,
+          -15
+        ],
+        [
+          50,
+          -30
+        ]
+      ],
+      "joint_limits_deg": [
+        [
+          -150,
+          150
+        ],
+        [
+          0,
+          180
+        ],
+        [
+          -170,
+          0
+        ],
+        [
+          -100,
+          100
+        ],
+        [
+          -70,
+          68
+        ],
+        [
+          -180,
+          180
+        ]
+      ],
+      "step_deg": 2,
+      "intermediate_hold_s": 3,
+      "final_hold_s": 10,
+      "motion_speed_policy": {
+        "speed_soft_mrad_s": 300,
+        "speed_hard_mrad_s": 600,
+        "speed_confirm_s": 0.05,
+        "speed_feedback_max_age_s": 0.15
+      },
+      "note": "Same fixed upright bench and wrist camera only. Preserves joints 1/4/5/6 and gripper. Parking bounds include observed supported poses on Nov 22/23, including operator-confirmed manual adjustment to joint 5 = 25.226 deg on Nov 23. FK rechecked (first step 7.30mm, later steps <=6.73mm). Full path still requires current onsite clearance; this is a test pose, not vertical grasping.",
+      "sdk_speed_percent": 1,
+      "ready_tolerance_deg": 0.3,
+      "preflight_s": 2.1,
+      "joint_still_deg": 0.2,
+      "gripper_still_m": 0.001,
+      "preflight_timeout_s": 5.0,
+      "poll_s": 0.02,
+      "max_first_step_deg": 3.0,
+      "max_later_step_deg": 2.0,
+      "initial_delta_tolerance_deg": 0.2,
+      "max_endpoint_displacement_mm": 15.0,
+      "path_margin_deg": 0.5,
+      "arrival_tolerance_deg": 0.15,
+      "arrival_still_s": 0.5,
+      "arrival_timeout_s": 8.0,
+      "hold_drift_deg": 0.2,
+      "external_control_quiet_s": 2.0,
+      "external_motion_quiet_s": 0.2,
+      "preflight_speed_limit_mrad_s": 80,
+      "step_speed_limit_mrad_s": 200,
+      "post_reset_wait_s": 2.1,
+      "path_tolerance_deg": 0.3,
+      "max_later_endpoint_displacement_mm": 10.0,
+      "joint_mode_timeout_s": 1.0,
+      "joint_mode_poll_s": 0.01,
+      "joint_mode_drift_deg": 0.3,
+      "hold_observation_min_s": 0.5,
+      "hold_observation_max_s": 10
+    },
+    "commissioning": {
+      "enable_speed_policy": {
+        "speed_soft_mrad_s": 80,
+        "speed_hard_mrad_s": 200,
+        "speed_confirm_s": 0.05,
+        "speed_feedback_max_age_s": 0.15
+      },
+      "feedback_timeout_s": 5.0,
+      "poll_s": 0.02,
+      "stationary_s": 1.0,
+      "stationary_deg": 0.2,
+      "external_control_quiet_s": 2.0,
+      "external_motion_quiet_s": 0.2,
+      "enable_observe_s": 10.0,
+      "enable_max_delta_deg": 2.0,
+      "enable_timeout_s": 3.0,
+      "inspect_speed_limit_mrad_s": 80,
+      "reset_speed_limit_mrad_s": 10,
+      "reset_stationary_deg": 0.1,
+      "reset_stationary_s": 1.0,
+      "reset_timeout_s": 3.0
+    },
+    "gripper_check": {
+      "effort_max_raw": 300,
+      "start_extra_mm": 3.0,
+      "target_min_mm": 5.0,
+      "end_margin_mm": 1.0,
+      "start_tolerance_mm": 0.5,
+      "joint_drift_deg": 0.2,
+      "joint_speed_mrad_s": 200,
+      "path_margin_mm": 1.0,
+      "external_control_quiet_s": 0.2,
+      "settle_timeout_s": 6.0,
+      "enable_timeout_s": 1.0,
+      "arrival_tolerance_mm": 1.0,
+      "stable_drift_mm": 0.2,
+      "stable_s": 0.4,
+      "poll_s": 0.02,
+      "feedback_timeout_s": 5.0,
+      "preflight_s": 1.0,
+      "tracking_error_mm": 2.0,
+      "step_mm": 0.5,
+      "step_period_s": 0.1,
+      "hold_s": 5.0,
+      "hold_drift_mm": 0.5,
+      "query_timeout_s": 3
+    },
+    "reference_capture": {
+      "observation_wait_s": 0.6,
+      "joint_still_deg": 0.2,
+      "xyz_still_m": 0.001,
+      "onsite_clearance_lower_bound_m": 0.05,
+      "additional_clearance_allowance_m": 0.01,
+      "retained_clearance_m": 0.03,
+      "box_half_span_m": [
+        0.02,
+        0.02,
+        0.01
+      ]
+    },
+    "reference": {
+      "xyz_m": [
+        0.053085,
+        -0.002467,
+        0.181716
+      ],
+      "rpy_rad": [
+        -2.9216113546684284,
+        1.2863774718899008,
+        -2.977845863167685
+      ],
+      "joint_rad": [
+        -0.09396852692737472,
+        0.003961897402027128,
+        -0.004677482395344803,
+        0.07749261878854824,
+        0.36646678304124936,
+        -0.14397220999701224
+      ],
+      "width_m": 0.0645
+    }
+  },
+  "schema_version": 2,
+  "gesture": {
+    "binding_ms": 2000,
+    "binding_score_min": 0.6,
+    "identity_score_min": 0.8,
+    "mode_confirm_ms": 100,
+    "motion_score_min": 0.5,
+    "close_score_min": 0.5,
+    "open_score_min": 0.55,
+    "recovery_ms": 200,
+    "recovery_samples": 5,
+    "maximum_age_ms": 150,
+    "wrist_dead_zone": 0.002,
+    "motion_gain": 1.0,
+    "max_step_m": 0.008,
+    "frame_gap_ms": 250,
+    "binding_wrist_drift": 0.06,
+    "recovery_wrist_jump": 0.2,
+    "speed_scale_min": 0.1,
+    "speed_scale_max": 1,
+    "speed_scale_default": 0.8,
+    "frame_edge_margin": 0.06,
+    "minimum_palm_px": 12,
+    "minimum_world_palm_m": 0.005,
+    "wrist_still_ms": 200,
+    "wrist_motion_threshold": 0.008,
+    "aperture_takeover_tolerance_m": 0.012,
+    "palm_score_min": 0.6,
+    "extended_angle_deg": 150,
+    "flexed_angle_deg": 130,
+    "extended_straightness": 0.8,
+    "flexed_straightness": 0.65,
+    "tip_mcp_ratio_min": 1.1,
+    "min_bone_px": 3,
+    "thumb_angle_deg": 145,
+    "thumb_straightness": 0.78,
+    "aperture_frame_gap_ms": 250,
+    "aperture_sample_spread": 0.12,
+    "aperture_binding_ms": 1500,
+    "aperture_min_samples": 20,
+    "aperture_close_ratio_max": 0.45,
+    "aperture_open_ratio_min": 0.8,
+    "aperture_span_min": 0.4
+  },
+  "transport": {
+    "request_timeout_ms": 3500,
+    "upload_timeout_ms": 20000,
+    "clock_sync_refresh_ms": 5000,
+    "transit_window_ms": 1000,
+    "transit_reserve_min_ms": 30,
+    "transit_slack_ms": 10,
+    "transit_samples": 32,
+    "pending_frames": 32,
+    "poll_interval_ms": 160,
+    "scene_interval_ms": 170,
+    "mode_confirmation_s": 0.1,
+    "bridge_request_timeout_s": 1.0,
+    "bridge_start_timeout_s": 3.0,
+    "status_stale_ms": 1500,
+    "history_items": 8,
+    "recognition_drain_ms": 1800,
+    "recognition_drain_poll_ms": 12,
+    "sdk_wallclock_tolerance_s": 0.01,
+    "sdk_clock_jump_s": 0.05,
+    "journal_flush_ms": 120,
+    "journal_capacity": 2000,
+    "journal_batch_size": 4,
+    "journal_batch_max": 16,
+    "measurement_id_max_chars": 160,
+    "transport_max_bytes": 16384,
+    "client_id_max_chars": 120,
+    "hand_video_bps": 1800000,
+    "hand_video_chunk_ms": 500,
+    "hand_video_pending_bytes": 16777216,
+    "http_max_bytes": 33554432,
+    "bridge_outgoing_capacity": 150,
+    "mode_poll_s": 0.002,
+    "bridge_start_poll_s": 0.02
+  },
+  "mock": {
+    "commissioned": true,
+    "workspace_mode": "bounded",
+    "workspace_min_m": [
+      0.1,
+      -0.3,
+      0.08
+    ],
+    "workspace_max_m": [
+      0.6,
+      0.3,
+      0.55
+    ],
+    "table_z_m": 0.0,
+    "tool_drop_below_flange_m": 0.05,
+    "table_clearance_m": 0.01,
+    "speed_m_s": 0.025,
+    "max_step_m": 0.002,
+    "gripper_motion_enabled": true,
+    "gripper_min_m": 0.0,
+    "gripper_command_max_m": 0.07,
+    "gripper_max_m": 0.07,
+    "gripper_effort_raw": 500,
+    "gripper_sdk_units_per_m": 1000000,
+    "cartesian_move_mode": 2
+  },
+  "startup": {
+    "auto_initialize": true,
+    "home_gripper_width_m": 0.08,
+    "target_joint_deg": [
+      16.774,
+      86.219,
+      -49.498,
+      0.992,
+      35.325,
+      -3.439
+    ],
+    "step_deg": 2,
+    "sdk_speed_percent": 4,
+    "feedback_timeout_s": 5.0,
+    "preflight_s": 2.0,
+    "joint_still_deg": 0.2,
+    "poll_s": 0.02,
+    "enable_timeout_s": 3.0,
+    "mode_timeout_s": 1.0,
+    "mode_drift_deg": 0.3,
+    "path_margin_deg": 1.0,
+    "arrival_tolerance_deg": 0.5,
+    "arrival_timeout_s": 8.0,
+    "settle_s": 0.5,
+    "hold_drift_deg": 0.2,
+    "ready_tolerance_deg": 0.5,
+    "enable_speed_policy": {
+      "speed_soft_mrad_s": 80,
+      "speed_hard_mrad_s": 200,
+      "speed_confirm_s": 0.05,
+      "speed_feedback_max_age_s": 0.15
+    },
+    "motion_speed_policy": {
+      "speed_soft_mrad_s": 300,
+      "speed_hard_mrad_s": 650,
+      "speed_confirm_s": 0.05,
+      "speed_feedback_max_age_s": 0.15
+    },
+    "target_source": ".local/checks/initial-pose/20261126-170514/captured_pose.json",
+    "note": "Shared startup/return to the saved six-joint target from measured angles. Operator confirms the entire path is clear; joint interpolation is not obstacle/self-collision planning. A small outside-limit starting readback may move inward to the joint boundary only. No gripper, disable or fault-reset commands.",
+    "start_limit_tolerance_deg": 3.0
+  }
+}
