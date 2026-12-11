@@ -1,7 +1,8 @@
 # PiPER 单臂手势遥操
 
-Ubuntu 连接机械臂和场景相机，笔记本 Chrome 提供人手摄像头并通过 SSH 转发访问网页。沿用 paperA 单臂手势交互。
+Ubuntu 连接机械臂和场景相机，笔记本 Chrome 提供人手摄像头并通过 SSH 转发访问网页。手势由关键点几何判断手形（移植自 gesture-system），rock 🤘 暂停并保持，换任一手形恢复。
 
+- [几何手形判断与 rock 暂停](docs/hand_shape.md)
 - [部署与日常操作](docs/deployment.md)
 - [参数位置与单位](docs/parameters.md)
 - [40毫米木块夹取与接触保持](docs/gripper_grasp.md)

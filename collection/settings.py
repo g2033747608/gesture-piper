@@ -86,7 +86,18 @@ REQUIRED={'commissioning': ['enable_speed_policy',
                         'aperture_min_samples',
                         'aperture_close_ratio_max',
                         'aperture_open_ratio_min',
-                        'aperture_span_min'],
+                        'aperture_span_min',
+                        'shape_extended_straightness_min',
+                        'shape_extended_reach_min',
+                        'shape_flexed_straightness_max',
+                        'shape_flexed_reach_max',
+                        'shape_thumb_spread_min',
+                        'shape_thumb_tucked_max',
+                        'shape_fist_thumb_clearance_max',
+                        'shape_like_thumb_clearance_min',
+                        'shape_like_thumb_straightness_min',
+                        'rock_confirm_ms',
+                        'rock_max_gap_ms'],
  'gripper_check': ['effort_max_raw',
                    'start_extra_mm',
                    'target_min_mm',
@@ -321,8 +332,18 @@ def validate_settings(value):
     if not 0<=p['frame_edge_margin']<.5:raise ValueError('边缘留白不能占满图像')
     for key in ('binding_score_min','identity_score_min','motion_score_min','close_score_min','open_score_min','palm_score_min'):
         if not 0<=p[key]<=1:raise ValueError('置信度必须为0到1：'+key)
-    for key in ('binding_ms','maximum_age_ms','frame_gap_ms','max_step_m','recovery_samples'):
+    for key in ('binding_ms','maximum_age_ms','frame_gap_ms','max_step_m','recovery_samples','rock_confirm_ms'):
         if p[key]<=0:raise ValueError('手势参数必须大于零：'+key)
+    # Hand-shape thresholds keep a gap between "extended" and "flexed" (and
+    # between tucked and spread thumbs) so borderline frames stay Unknown/HOLD.
+    for low,high in (('shape_flexed_straightness_max','shape_extended_straightness_min'),
+                     ('shape_flexed_reach_max','shape_extended_reach_min'),
+                     ('shape_thumb_tucked_max','shape_thumb_spread_min'),
+                     ('shape_fist_thumb_clearance_max','shape_like_thumb_clearance_min')):
+        if not p[low]<p[high]:raise ValueError('手形阈值必须满足 '+low+' < '+high)
+    for key in ('shape_extended_straightness_min','shape_like_thumb_straightness_min'):
+        if not 0<p[key]<=1:raise ValueError('手形直度阈值必须在0到1之间：'+key)
+    if p['rock_max_gap_ms']<p['rock_confirm_ms']:raise ValueError('rock 采样间隔上限不能小于确认时间')
     if not value['speed_presets']:raise ValueError('速度选项为空')
     for preset in value['speed_presets']:
         if not preset.get('label') or not p['speed_scale_min']<=preset['scale']<=p['speed_scale_max']:

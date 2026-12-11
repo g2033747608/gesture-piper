@@ -44,7 +44,7 @@
 
 手势、目标速度、单条步长、SDK 比例分别限制不同环节，调大一个不保证实际速度同比提高。本次保留重构前选择的 75 mm/s、8 mm、SDK 8%，仍需现场短距离验证。
 
-其余分组：`gesture` 为 paperA 手势门槛和恢复；`transport` 为请求、队列与延迟记录；`gripper` 为夹爪参数，当前启用约40毫米木块试控，详见gripper_grasp.md；`recording` 为录制质量和验收开关，当前正式录制关闭；`diagnostics` 为独立现场调试工具参数；`mock` 仅用于离线模拟。
+其余分组：`gesture` 为手势门槛和恢复，其中 `shape_*` 和 `rock_*` 为几何手形判断与 rock 暂停参数（见 hand_shape.md）；`transport` 为请求、队列与延迟记录；`gripper` 为夹爪参数，当前启用约40毫米木块试控，详见gripper_grasp.md；`recording` 为录制质量和验收开关，当前正式录制关闭；`diagnostics` 为独立现场调试工具参数；`mock` 仅用于离线模拟。
 
 `metadata` 保存配置适用的设备和工具身份，用来核对 `station.json`，不是实时位置。`diagnostics.reference` 保留历史工具与回归样本所需的参考；正常启动后用本次实际反馈自动建立遥操参考并写入会话，不将历史参考当作当前位置。
 

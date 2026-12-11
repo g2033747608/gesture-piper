@@ -367,7 +367,18 @@
     "aperture_min_samples": 20,
     "aperture_close_ratio_max": 0.45,
     "aperture_open_ratio_min": 0.8,
-    "aperture_span_min": 0.4
+    "aperture_span_min": 0.4,
+    "shape_extended_straightness_min": 0.85,
+    "shape_extended_reach_min": 0.12,
+    "shape_flexed_straightness_max": 0.78,
+    "shape_flexed_reach_max": 0.03,
+    "shape_thumb_spread_min": 0.22,
+    "shape_thumb_tucked_max": 0.1,
+    "shape_fist_thumb_clearance_max": 0.5,
+    "shape_like_thumb_clearance_min": 0.7,
+    "shape_like_thumb_straightness_min": 0.9,
+    "rock_confirm_ms": 100,
+    "rock_max_gap_ms": 250
   },
   "transport": {
     "request_timeout_ms": 3500,

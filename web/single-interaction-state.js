@@ -1,6 +1,8 @@
 /** One real hand and one real arm. No synthetic right-hand observations. */
 import {MeasurementJournal} from './measurement-journal.js';
 import {GESTURE,TRANSPORT} from './control-config.js';
+import {gestureMode,releasesBindingGuard,isBindingPalm} from './gesture-modes.js';
+import {RockPause} from './rock-pause.js';
 
 export function createSingleJournal(options) {
   return new MeasurementJournal({...options,batchSize:TRANSPORT.journal_batch_size,capacity:TRANSPORT.journal_capacity});
@@ -38,6 +40,7 @@ export function smoothXyDelta(delta, captureMs, previous, timeConstantMs) {
 export class SingleInteractionState {
   constructor(parameters={}) { this.parameters={...SINGLE_DEFAULTS,...parameters};this.manualPaused=false;this.preference='auto';this.reset(); }
   reset() {
+    this.rockPause=new RockPause(undefined,this.parameters);
     this.boundLabel=null;this.bindingLabel=null;this.bindingSince=null;this.bindingWrist=null;this.bindingProgress=0;
     this.palmBindingGuard=true;this.lastCapture=null;this.lastId=null;this.lastWrist=null;
     this.recoverySince=null;this.recoveryCount=0;this.resetMotion();this.reason='binding_required';
@@ -51,7 +54,7 @@ export class SingleInteractionState {
     }
   }
   resetMotion() {this.candidate='HOLD';this.candidateSince=null;this.mode='HOLD';this.anchor=null;this.xyMotionSample=null;}
-  interrupt(reason) {this.resetMotion();this.recoverySince=null;this.recoveryCount=0;this.lastWrist=null;this.reason=reason;}
+  interrupt(reason) {this.resetMotion();this.rockPause.breakContinuity();this.recoverySince=null;this.recoveryCount=0;this.lastWrist=null;this.reason=reason;}
   setPaused(value) {this.manualPaused=Boolean(value);this.interrupt(value?'operator_pause':'tracking_recovery');}
   select(measurement) {
     const p=this.parameters;
@@ -59,7 +62,7 @@ export class SingleInteractionState {
     const required=this.boundLabel??(this.preference==='auto'?null:this.preference);
     if(required)hands=hands.filter(h=>h.raw_label===required);
     // Before binding, avoid silently picking one of two people/hands.
-    if(!this.boundLabel)hands=hands.filter(h=>h.gesture==='Open_Palm'&&h.gesture_score>=p.binding_score_min);
+    if(!this.boundLabel)hands=hands.filter(h=>isBindingPalm(h,p));
     return hands.length===1?hands[0]:null;
   }
   update(measurement, nowEpochMs, speed=this.parameters.speed_scale_default) {
@@ -67,9 +70,11 @@ export class SingleInteractionState {
     const fresh=measurement.accepted_recognition===true&&Number.isFinite(now)&&nowEpochMs-now>=0&&nowEpochMs-now<=p.maximum_age_ms;
     const ordered=Number.isFinite(now)&&(this.lastCapture===null||now>this.lastCapture)&&measurement.measurement_id!==this.lastId;
     const gap=this.lastCapture===null||now-this.lastCapture>p.frame_gap_ms;
-    const hand=fresh&&ordered?this.select(measurement):null;
+    let hand=fresh&&ordered?this.select(measurement):null;
     this.lastId=measurement.measurement_id;if(Number.isFinite(now)&&ordered)this.lastCapture=now;
     if(!hand) {
+      // A fresh frame without the hand still ends any rock confirmation window.
+      if(this.rockPause.lastTime!==null&&fresh&&ordered)this.rockPause.update(null,now);
       this.bindingSince=null;this.bindingProgress=0;this.bindingWrist=null;
       this.interrupt(!fresh?'stale_recognition':!ordered?'out_of_order_measurement':this.boundLabel?'hand_lost':'binding_required');
       const candidates=this.boundLabel?measurement.hands.filter(h=>h.raw_label===this.boundLabel):measurement.hands;
@@ -89,10 +94,22 @@ export class SingleInteractionState {
     if(gap||this.lastWrist&&Math.hypot(...wrist.map((v,i)=>v-this.lastWrist[i]))>p.recovery_wrist_jump)this.interrupt('tracking_recovery');
     this.lastWrist=[...wrist];
     if(this.manualPaused) {this.resetMotion();this.reason='operator_pause';return this.output(hand,measurement);}
-    const map={ILoveYou:['XY_HOLD',p.motion_score_min],Closed_Fist:['Z_CLOSE',p.close_score_min],Open_Palm:['Z_OPEN',p.open_score_min]};
-    const rule=map[hand.gesture],candidate=rule&&hand.gesture_score>=rule[1]?rule[0]:'HOLD';
+    // Rock latches a neutral HOLD that keeps teleoperation armed; a recognised
+    // shape held for rock_confirm_ms resumes from the current wrist position.
+    let rock=null;
+    if(hand.shape!==undefined) {
+      rock=this.rockPause.update(hand.shape,now);
+      hand={...hand,rock_pause:rock};
+    } else this.rockPause.breakContinuity();
+    if(rock?.reanchor||this.rockPause.paused||hand.shape==='rock') {
+      this.resetMotion();
+      if(rock?.reanchor)this.anchor=[...wrist];
+      this.reason=rock?.reanchor?'rock_reanchor':this.rockPause.paused?'rock_paused':'rock_candidate';
+      return this.output(hand,measurement);
+    }
+    const candidate=gestureMode(hand,p);
     if(this.palmBindingGuard) {
-      if(!['XY_HOLD','Z_CLOSE'].includes(candidate)) {this.reason='binding_complete';return this.output(hand,measurement);}
+      if(!releasesBindingGuard(candidate)) {this.reason='binding_complete';return this.output(hand,measurement);}
       this.palmBindingGuard=false;this.interrupt('binding_gesture_released');
     }
     this.recoverySince??=now;this.recoveryCount++;
@@ -148,15 +165,20 @@ export function continuousPacket(next,telemetry,taskId='push_t') {
 
 /** The controller consumes visible; valid is retained for research diagnostics. */
 export function singleHandTelemetry(next) {
-  const valid=Boolean(next?.hand?.valid);
-  return {left:{gesture:next?.hand?.gesture??'None',confidence:next?.hand?.gesture_score??0,visible:valid,valid}};
+  const valid=Boolean(next?.hand?.valid),hand=next?.hand;
+  return {left:{gesture:hand?.gesture??'None',confidence:hand?.gesture_score??0,visible:valid,valid,
+    ...(hand?.shape!==undefined?{shape:hand.shape,rock_pause:hand.rock_pause??null}:{})}};
 }
 
-export function singleTelemetry(engine,next,diagnostic,speed=this.parameters.speed_scale_default) {
+const NEUTRAL_HOLD_REASONS=['unknown_gesture','gesture_mode_confirmation','rock_candidate','rock_paused','rock_reanchor'];
+export function singleTelemetry(engine,next,diagnostic,speed=GESTURE.speed_scale_default) {
+  let controlMode=next?.mode==='XY_HOLD'?'XY':'Z';
+  // A neutral HOLD (rock pause, unrecognised shape) keeps control armed: IDLE, not PAUSE.
+  if(next?.mode==='HOLD')controlMode=next.canSendControl&&!engine.manualPaused&&NEUTRAL_HOLD_REASONS.includes(engine.reason)?'IDLE':'PAUSE';
   return {calibrated:Boolean(engine.boundLabel),
     calibration:{phase:engine.boundLabel?'READY':'BINDING',palm_binding_guard:engine.palmBindingGuard,bound_raw_label:engine.boundLabel},
     aperture_calibration:{phase:'NOT_REQUIRED',reason:'categorical_rate_control'},
-    control_mode:next?.mode==='XY_HOLD'?'XY':next?.mode==='HOLD'?'PAUSE':'Z',
+    control_mode:controlMode,
     mode:next?.mode??'HOLD',pause_reason:engine.reason,tracking_valid:Boolean(next?.hand?.valid),
     hands:singleHandTelemetry(next),operator_control:{motion_mapping:'incremental',motion_speed_scale:Number(speed)},
     recognition_result:diagnostic,recordable:Boolean(next?.canSendControl)};

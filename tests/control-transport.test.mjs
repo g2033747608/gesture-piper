@@ -10,6 +10,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {SingleInteractionState} from '../web/single-interaction-state.js';
 import {WristJournalFilter,recordedMeasurement,recordedControl} from '../web/demonstration-fields.js';
+import {isXyGesture,isUncertainGesture,handGestureText} from '../web/gesture-modes.js';
 
 const source=(await readFile(new URL('../web/app.js',import.meta.url),'utf8')).replace(/^import .*;\r?\n/gm,'');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -20,6 +21,7 @@ function harness(){
   const context=vm.createContext({document:{getElementById:node,addEventListener:(n,f)=>events.set(n,f)},
     configureControls,TRANSPORT,requestApi,transitBudget,startupPresentation,canReturnHome,gripperPresentation,sessionStorage:{},crypto:{randomUUID:()=> 'offline'},performance:{now:()=>clock},Date:class extends Date {static now(){return clock;}},
     AbortSignal,structuredClone,SingleInteractionState,WristJournalFilter,recordedMeasurement,recordedControl,handMeasurement:r=>structuredClone(r),
+    isXyGesture,isUncertainGesture,handGestureText,
     fetch:()=>new Promise(()=>{}),setInterval(){},setTimeout(fn,delay){timers.push({run:fn,due:clock+delay});},requestAnimationFrame(){},
     record:(kind,row)=>logs.push({kind,...row}),
     send:(path,data)=>path==='control'?new Promise(resolve=>requests.push({data,resolve})):Promise.resolve({ok:true,lease:'rearmed'})});
@@ -29,11 +31,11 @@ function harness(){
     handJournal={add:record};engine.boundLabel='right';engine.palmBindingGuard=false;
     engine.recoverySince=0;engine.recoveryCount=10;engine.candidate='XY_HOLD';engine.candidateSince=0;
     engine.mode='XY_HOLD';engine.anchor=[.5,.5];engine.lastWrist=[.5,.5];engine.lastCapture=950;engine.lastId='previous';`,context);
-  function frame(u,gesture='ILoveYou',recognitionDelay=0){
+  function frame(u,gesture='ILoveYou',recognitionDelay=0,shape){
     const captured=clock-recognitionDelay;
     number++;context.input={frameId:number,control_epoch:vm.runInContext('epoch',context),capturedAt:captured,capturedEpochMs:captured,
       result:{measurement_id:String(number),capture_epoch_ms:captured,accepted_recognition:true,hands:gesture?[{
-        valid:true,raw_label:'right',identity_score:.99,gesture,gesture_score:.99,
+        valid:true,raw_label:'right',identity_score:.99,gesture,gesture_score:.99,...(shape===undefined?{}:{shape}),
         image_landmarks_21:Array.from({length:21},()=>[u,.5,0])}]:[]}};
     vm.runInContext('onMeasurement(input)',context);
   }
@@ -89,6 +91,20 @@ test('one doubtful XY gesture sends no goal and reacquires without accumulated d
   assert.ok(h.requests[1].data.delta.every(v=>v===0));
   h.requests[1].resolve({ok:true});await settle();h.time(1120);
   assert.equal(h.requests.length,2);
+});
+
+test('with geometric shapes an Unknown shape defers XY but rock goes straight to a neutral HOLD',async()=>{
+  const h=harness();h.frame(.51,'ILoveYou',0,'ILoveYou');h.requests[0].resolve({ok:true});await settle();
+  // MediaPipe still says ILoveYou; the shape is what decides.
+  h.time(1040);h.frame(.52,'ILoveYou',0,'Unknown');
+  assert.equal(h.requests.length,1);
+  assert.ok(h.logs.some(r=>r.control?.reason==='gesture_dropout_pending'));
+  const rock=harness();rock.frame(.51,'ILoveYou',0,'ILoveYou');rock.requests[0].resolve({ok:true});await settle();
+  rock.time(1040);rock.frame(.52,'ILoveYou',0,'rock');
+  assert.equal(rock.requests.length,2);
+  assert.equal(rock.requests[1].data.mode,'HOLD');
+  assert.ok(rock.requests[1].data.delta.every(v=>v===0));
+  assert.ok(rock.logs.some(r=>r.control?.reason==='rock_candidate'));
 });
 
 test('a doubtful XY gesture becomes HOLD by its deadline or immediately on actual hand loss',async()=>{

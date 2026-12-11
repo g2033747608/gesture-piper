@@ -1,4 +1,5 @@
 import {GESTURE} from './control-config.js';
+import {explainHandShape} from './hand-shape.js';
 /** Camera measurements are estimates, never robot/world absolute positions. */
 const sides = ["left", "right"];
 const clean = (n) => Number.isFinite(n) ? n : null;
@@ -63,8 +64,13 @@ export function handMeasurement(result, meta) {
     const worldValid = Boolean(finitePoints(world));
     const d3 = (a, b) => Math.hypot(...world[a].map((v, j) => v-world[b][j]));
     const quality = clean(original?.score) ?? 0;
+    // Geometric shape decides control when requested; MediaPipe's label and
+    // score are still recorded for comparison but no longer gate motion.
+    const shape = meta.recognizeShapes ? explainHandShape(image, world, width, height, p) : null;
     return {raw_label: rawLabel, bound_side: bound, identity_score: quality,
       gesture: gesture?.categoryName ?? "None", gesture_score: clean(gesture?.score) ?? 0,
+      ...(shape && {shape: shape.shape, shape_source: shape.source, shape_reason: shape.reason,
+        shape_detail: {pattern: shape.pattern, palm_width: shape.palm_width, fingers: shape.fingers, thumb: shape.thumb}}),
       image_landmarks_21: image, hand_center_landmarks_m_21: world,
       image_valid: geometry, world_valid: worldValid, valid: Boolean(geometry && !nearEdge && sides.includes(bound) && quality >= p.identity_score_min && !meta.dropReason),
       invalid_reason: meta.dropReason ?? (!complete ? "incomplete_landmarks" : !inFrame ? "hand_out_of_frame" : nearEdge ? "hand_near_frame_edge" : palm < p.minimum_palm_px ? "palm_too_small" : !sides.includes(bound) ? "unknown_handedness" : quality < p.identity_score_min ? "identity_low" : null),

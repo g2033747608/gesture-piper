@@ -3,8 +3,9 @@ import {startupPresentation,canReturnHome,gripperPresentation} from './status-pa
 import {configureControls,TRANSPORT} from './control-config.js';
 import {handMeasurement} from './hand-measurement.js';
 import {SingleInteractionState,createSingleJournal} from './single-interaction-state.js';
+import {isXyGesture,isUncertainGesture,handGestureText} from './gesture-modes.js';
 import {HandVideo} from './hand-video.js';
-import {recordedMeasurement,recordedControl,GESTURE_IDS,GESTURE_SCHEMA,WRIST_FILTER,WristJournalFilter} from './demonstration-fields.js';
+import {recordedMeasurement,recordedControl,GESTURE_IDS,GESTURE_SCHEMA,SHAPE_IDS,SHAPE_SCHEMA,WRIST_FILTER,WristJournalFilter} from './demonstration-fields.js';
 
 const SINGLE_MOTION_GAIN_MULTIPLIER=2;
 const XY_GESTURE_DROPOUT_MAX_MS=70;
@@ -64,7 +65,8 @@ function reasonText(reason){
   return ({binding_required:'请张掌绑定控制手',binding_in_progress:'请保持张掌',binding_complete:'已绑定，请切换控制手势',
     binding_gesture_released:'绑定保护已解除',tracking_recovery:'正在确认手部稳定',gesture_mode_confirmation:'正在确认手势',
     gesture_dropout_pending:'手仍在画面内，等待下一帧确认手势',
-    gesture_motion_baseline:'正在建立手腕基准',hand_lost:'未检测到绑定的手',unknown_gesture:'手势未确认，保持',
+    gesture_motion_baseline:'正在建立手腕基准',
+    rock_candidate:'检测到 rock，确认后暂停',rock_paused:'rock 已暂停，换任一手形 0.1 秒恢复',rock_reanchor:'已恢复，从当前手腕位置重新起算',hand_lost:'未检测到绑定的手',unknown_gesture:'手势未确认，保持',
     operator_pause:'已手动暂停',input_timeout:'控制输入中断，已暂停',input_expired:'手势输入已过期，已暂停',backend_disconnected:'服务连接中断',
     stale_recognition:'识别结果已过期',out_of_order_measurement:'收到旧识别帧',wrist_dead_zone:'手腕在死区内，保持',
     xy_motion:'XY 平移',z_motion:'Z 升降',feedback_fault:'机械臂反馈异常',bridge_exit:'控制服务退出',
@@ -109,8 +111,8 @@ function drawStatus(){
   $('motion-displacement').textContent='本次启用后实测位移（mm）：'+
     (motionBaseline&&fb?.valid?xyzText(fb.xyz_m.map((v,i)=>v-motionBaseline[i])):'尚未启用');
   $('gesture-help').textContent=fixedJaw?
-    '张掌绑定。ILoveYou 控制 XY 平移，张掌或握拳控制 Z 升降；本轮固定夹爪，手势不会开合夹爪。':
-    '握拳原地夹取。看到“保持夹持”后，握拳上下移动控制升降，🤟 平移。木块落在圆盘上后，持续张掌半秒开始松开。空爪张开到位后可张掌升降。';
+    '张掌绑定。🤟 控制 XY 平移，张掌或握拳控制 Z 升降；本轮固定夹爪，手势不会开合夹爪。rock（🤘，拇指收起）暂停并保持，换任一手形恢复。':
+    '握拳原地夹取。看到“保持夹持”后，握拳上下移动控制升降，🤟 平移。木块落在圆盘上后，持续张掌半秒开始松开。空爪张开到位后可张掌升降。rock（🤘，拇指收起）暂停并保持，换任一手形恢复。';
   $('trial-limits').textContent=st.trial_limits?
     '本轮限速 '+st.trial_limits.speed_mm_s+' mm/s · 基座坐标 · '+
     (st.trial_limits.workspace_mode==='table_floor_only'?
@@ -316,7 +318,7 @@ function inspectXyDropout(m,d,t){
   const hand=fresh?engine.select(m):null;
   const wrist=hand?.image_landmarks_21?.[0]?.slice(0,2);
   const continuous=Boolean(wrist&&engine.lastWrist&&Math.hypot(...wrist.map((v,i)=>v-engine.lastWrist[i]))<=p.recovery_wrist_jump);
-  const xy=continuous&&hand.gesture==='ILoveYou'&&hand.gesture_score>=p.motion_score_min;
+  const xy=continuous&&isXyGesture(hand,p);
   if(deferredXyHold){
     if(xy&&t<deferredXyHold.deadlineMs){
       // Never spend displacement accumulated across the uncertain observation.
@@ -328,8 +330,7 @@ function inspectXyDropout(m,d,t){
     finishDeferredXyHold(deferredXyHold);
     return null;
   }
-  const uncertain=continuous&&(hand.gesture==='None'||hand.gesture==='Unknown'||
-    hand.gesture==='ILoveYou'&&hand.gesture_score<p.motion_score_min);
+  const uncertain=continuous&&isUncertainGesture(hand,p);
   if(!uncertain||engine.mode!=='XY_HOLD'||engine.manualPaused||lastTrustedXyCaptureMs===null)return null;
   // Wait only inside the prior trusted frame's existing lifetime. Do not
   // renew the lease, transmit a movement command, or retain unsent deltas.
@@ -346,13 +347,13 @@ function inspectXyDropout(m,d,t){
 function onMeasurement(d){
   const t=performance.now();
   const m=handMeasurement(d.result,{...d,id:client+':'+d.frameId,epoch:d.control_epoch,capturedAt:d.capturedAt,
-    capturedEpochMs:d.capturedEpochMs,receivedAt:t,gestureParameters:engine.parameters,dropReason:d.control_epoch===epoch?null:'epoch_changed'});
+    capturedEpochMs:d.capturedEpochMs,receivedAt:t,gestureParameters:engine.parameters,recognizeShapes:true,dropReason:d.control_epoch===epoch?null:'epoch_changed'});
   lastRecognitionAt=t;lastInferenceMs=m.inference_ms;
   const original=recordedMeasurement(m),before=engine.anchor&&[...engine.anchor];
   const oldMode=engine.mode,oldReason=engine.reason,oldLabel=engine.boundLabel;
   const uncertain=inspectXyDropout(m,d,t);
   const next=uncertain??engine.update(m,Date.now(),Number($('motion-speed').value));
-  $('gesture').textContent=(next.hand?.gesture||'未检测')+' · '+next.mode;
+  $('gesture').textContent=handGestureText(next.hand)+' · '+next.mode;
   $('binding').textContent=engine.boundLabel?'已绑定 '+({left:'左手',right:'右手'}[engine.boundLabel]||engine.boundLabel)+' · '+reasonText(next.reason):'绑定进度 '+Math.round(100*next.bindingProgress)+'%';
   const control=recordedControl(next,engine,before,wristFilter,original);
   handJournal.add('measurement',{measurement:original,control},context());
@@ -449,7 +450,8 @@ async function action(name){
       const r=await api('start',{bound:Boolean(engine.boundLabel),hand_camera:stream.getVideoTracks()[0].getSettings(),
         placement:$('note').value,clock_sync:sync,hand_parameters:{...engine.parameters,
           motion_speed_scale:Number($('motion-speed').value),preferred_hand:engine.preference,
-          gesture_id_schema:GESTURE_SCHEMA,gesture_ids:GESTURE_IDS,wrist_filter:WRIST_FILTER}});
+          gesture_id_schema:GESTURE_SCHEMA,gesture_ids:GESTURE_IDS,shape_id_schema:SHAPE_SCHEMA,shape_ids:SHAPE_IDS,
+          gesture_strategy:'geometric-shape-rock-pause-v1',wrist_filter:WRIST_FILTER}});
       activeEpisode=r.episode;handJournal=journal(activeEpisode);handBoundary=null;skippedControls=0;
       epoch++;engine.resetForScene();frozen=false;videoLog.start();
       notice('已录制。准备好后点击启用遥操。');return;

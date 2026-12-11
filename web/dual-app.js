@@ -3,12 +3,15 @@ import {handMeasurement} from './hand-measurement.js';
 import {DUAL_XY_TUNING, DualHands, sides} from './dual-input.js';
 import {MeasurementJournal} from './measurement-journal.js';
 import {HandVideo} from './hand-video.js';
-import {recordedMeasurement,recordedControl,GESTURE_IDS,GESTURE_SCHEMA,WRIST_FILTER,WristJournalFilter} from './demonstration-fields.js';
+import {recordedMeasurement,recordedControl,GESTURE_IDS,GESTURE_SCHEMA,SHAPE_IDS,SHAPE_SCHEMA,WRIST_FILTER,WristJournalFilter} from './demonstration-fields.js';
+import {isBindingPalm,handGestureText} from './gesture-modes.js';
+
+const ROCK_TEXT = {rock_candidate:'检测到 rock', rock_paused:'rock 已暂停', rock_reanchor:'已恢复'};
 
 const $ = id => document.getElementById(id);
 document.title = document.querySelector('h1').textContent = 'PiPER · 双臂抓放';
 $('home').textContent = '新任务回初态（会运动）';
-$('gesture-help').textContent = '先用左手校对，再双手张掌绑定。绑定后无需双手同时入镜即可启用遥操；未识别的一侧保持。双手离镜也保持当前位置，重新入镜后继续控制，无需回初态。握拳原地夹取，夹稳后升降，🤟 平移。持续张掌松开。';
+$('gesture-help').textContent = '先用左手校对，再双手张掌绑定。绑定后无需双手同时入镜即可启用遥操；未识别的一侧保持。双手离镜也保持当前位置，重新入镜后继续控制，无需回初态。握拳原地夹取，夹稳后升降，🤟 平移。持续张掌松开。rock（🤘，拇指收起）让该侧暂停并保持，换任一手形恢复。';
 $('home').closest('section').querySelector('h3').textContent = '双臂任务起点';
 $('hand-select').closest('label').hidden = true;
 $('hand-select').closest('.motion-options').insertAdjacentHTML('afterbegin',
@@ -137,8 +140,7 @@ async function poll() {
 function align(measurement) {
   if (!alignment) return;
   const seen = measurement.hands;
-  const h = seen.length===1 && seen[0].valid && seen[0].gesture==='Open_Palm' &&
-    seen[0].gesture_score >= config.gesture.binding_score_min ? seen[0] : null;
+  const h = seen.length===1 && seen[0].valid && isBindingPalm(seen[0],config.gesture) ? seen[0] : null;
   const t = measurement.capture_browser_monotonic_ms;
   if (!h) {alignment = {}; return;}
   if (alignment.label !== h.raw_label || t-alignment.last > config.gesture.frame_gap_ms)
@@ -150,7 +152,7 @@ function align(measurement) {
   }
 }
 async function onFrame(d) {
-  const m = handMeasurement(d.result,{...d,id:client+':'+d.frameId,epoch:d.control_epoch,receivedAt:performance.now()});
+  const m = handMeasurement(d.result,{...d,id:client+':'+d.frameId,epoch:d.control_epoch,receivedAt:performance.now(),recognizeShapes:true});
   const skip=d.control_epoch!==epoch?'epoch_changed':token&&sending?'control_busy':
     Date.now()-d.capturedEpochMs>config.gesture.maximum_age_ms?'stale_recognition':null;
   const original=recordedMeasurement(m);
@@ -166,7 +168,7 @@ async function onFrame(d) {
     const h = latest[s];
     handsUI[s].textContent = '控制手 · '+(!h.hand?.valid ? '未识别' :
       !h.calibrated ? '绑定 '+Math.round(h.bindingProgress*100)+'%' :
-      h.deferXyHold ? '等待手势确认' : modes[h.mode]);
+      h.deferXyHold ? '等待手势确认' : handGestureText(h.hand)+' · '+(ROCK_TEXT[h.reason]??modes[h.mode]));
   }
   refreshButtons();
   // Fresh recognition frames keep the session alive even with no visible hands.
@@ -271,7 +273,8 @@ async function recordAction(name){
     const result=await api('start',{bound:calibrated&&sides.every(s=>hands.engines[s].boundLabel),
       hand_camera:stream.getVideoTracks()[0].getSettings(),placement:$('note').value,
       clock_sync:{offset_s:clockOffset,rtt_ms:bestRtt},hand_parameters:{...config.gesture,...DUAL_XY_TUNING,
-        gesture_id_schema:GESTURE_SCHEMA,gesture_ids:GESTURE_IDS,wrist_filter:WRIST_FILTER,
+        gesture_id_schema:GESTURE_SCHEMA,gesture_ids:GESTURE_IDS,shape_id_schema:SHAPE_SCHEMA,shape_ids:SHAPE_IDS,
+        gesture_strategy:'geometric-shape-rock-pause-v1',wrist_filter:WRIST_FILTER,
         motion_speed_scale:Number($('motion-speed').value),hand_labels:Object.fromEntries(sides.map(s=>[s,hands.engines[s].boundLabel]))}});
     activeEpisode=result.episode;recordStartedAt=performance.now();recordFrozen=false;handBoundary=null;
     for(const filter of Object.values(wristFilters))filter.sample=null;

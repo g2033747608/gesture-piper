@@ -16,6 +16,16 @@ class UnifiedSettingsTests(unittest.TestCase):
             else:p[section][key]=value
             with self.subTest(section=section),self.assertRaises(ValueError):validate_settings(p)
 
+    def test_hand_shape_thresholds_are_required_and_keep_their_gaps(self):
+        p=settings();validate_settings(p)
+        for key in ('shape_thumb_spread_min','rock_confirm_ms'):
+            broken=settings();del broken['gesture_parameters'][key]
+            with self.subTest(missing=key),self.assertRaises(ValueError):validate_settings(broken)
+        for key,value in [('shape_thumb_tucked_max',.3),('shape_flexed_straightness_max',.9),
+                          ('shape_extended_straightness_min',1.2),('rock_confirm_ms',0),('rock_max_gap_ms',50)]:
+            broken=settings();broken['gesture_parameters'][key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):validate_settings(broken)
+
     def test_task_and_base_share_one_configuration_source(self):
         _,s,task=config()
         self.assertEqual(task['gesture_parameters'],s['gesture_parameters'])
