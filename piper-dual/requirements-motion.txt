@@ -1,0 +1,3 @@
+# Additional dependency for the 50 Hz jerk-limited command stream.
+# Supports the robot's Python 3.8 and local Python 3.11; keep versions identical.
+ruckig==0.12.2

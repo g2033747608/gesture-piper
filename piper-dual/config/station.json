@@ -1,0 +1,41 @@
+{
+  "station_id": "piper-bench",
+  "calibration_id": null,
+  "tool_id": null,
+  "can": "can1",
+  "expected_firmware": "S-V1.9-0",
+  "sdk_python": "python",
+  "port": 8014,
+  "robot_poll_hz": 100,
+  "cameras": [
+    {
+      "name": "policy_rgb",
+      "enabled": true,
+      "path": "/dev/v4l/by-id/usb-Sonix_Technology_Co.__Ltd._Dabai_DC1_CC1N16200SM-video-index0",
+      "pixel_format": "MJPG",
+      "mount": null,
+      "calibration": null
+    },
+    {
+      "name": "auxiliary_front",
+      "enabled": false,
+      "path": "/dev/video2",
+      "mount": null,
+      "calibration": null
+    },
+    {
+      "name": "auxiliary_top",
+      "enabled": false,
+      "path": "/dev/video4",
+      "mount": null,
+      "calibration": null
+    }
+  ],
+  "image_width": 640,
+  "image_height": 480,
+  "camera_fps": 30,
+  "demonstration": {
+    "enabled": true,
+    "root": "/home/agilex/piper-dual/demonstration"
+  }
+}

@@ -1,5 +1,7 @@
 # PiPER 单臂手势遥操
 
+双臂手势遥操的代码、配置和使用说明见 [piper-dual/README.md](piper-dual/README.md)。录像、采集数据、运行日志和工作站历史备份保留在本地。
+
 Ubuntu 连接机械臂和场景相机，笔记本 Chrome 提供人手摄像头并通过 SSH 转发访问网页。手势由关键点几何判断手形（移植自 gesture-system），rock 🤘 暂停并保持，换任一手形恢复。
 
 - [几何手形判断与 rock 暂停](docs/hand_shape.md)

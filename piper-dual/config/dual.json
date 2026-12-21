@@ -1,0 +1,60 @@
+{
+  "separate_work_zones_confirmed": true,
+  "arms": {
+    "left": {
+      "can": "can0",
+      "adapter_serial": "003B003C4648570220393831",
+      "home_deg": [
+        -5.962,
+        82.335,
+        -63.079,
+        -1.179,
+        49.421,
+        -0.823
+      ],
+      "axis_map": [
+        1,
+        2,
+        3
+      ],
+      "workspace_min_m": null,
+      "workspace_max_m": null,
+      "table_z_m": 0.0,
+      "tool_drop_below_flange_m": 0.082061,
+      "table_clearance_m": 0.02,
+      "hand_label": "left",
+      "camera_id": "usb-Sonix_Technology_Co.__Ltd._Dabai_DC1_CC1N162015C-video-index0",
+      "workspace_mode": "table_floor_only"
+    },
+    "right": {
+      "can": "can1",
+      "adapter_serial": "003500324648570A20303731",
+      "home_deg": [
+        5.962,
+        82.335,
+        -63.079,
+        1.179,
+        49.421,
+        0.823
+      ],
+      "axis_map": [
+        1,
+        2,
+        3
+      ],
+      "workspace_min_m": null,
+      "workspace_max_m": null,
+      "table_z_m": 0.0,
+      "tool_drop_below_flange_m": 0.082061,
+      "table_clearance_m": 0.02,
+      "hand_label": "right",
+      "gripper_approach": {
+        "max_width_m": 0.054,
+        "effort_raw": 400
+      },
+      "camera_id": "usb-Sonix_Technology_Co.__Ltd._Dabai_DC1_CC1N16201AD-video-index0",
+      "workspace_mode": "table_floor_only"
+    }
+  },
+  "home_gripper_width_m": 0.08
+}

@@ -1,0 +1,9 @@
+{
+  "name": "piper-collection",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.0.1"
+  }
+}

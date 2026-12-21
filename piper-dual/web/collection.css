@@ -1,0 +1,85 @@
+/* PiPER console: compact scene view, central hand controls, adjacent telemetry. */
+.piper-page {font-size:14px;line-height:1.5;background:#f3f6fa;color:#233145}
+.piper-page main {width:100%;max-width:none;margin:0;padding:14px 18px 20px}
+.piper-page h1 {font-size:23px;line-height:1.3}
+.piper-page h2 {font-size:17px}
+.piper-page h3 {font-size:13px;font-weight:600}
+.station-header {display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;margin-bottom:14px}
+.station-header #connection {font-size:13px;font-weight:500}
+.console-layout {display:grid;grid-template-columns:minmax(220px,.9fr) minmax(390px,1.5fr) minmax(300px,1fr);gap:14px;align-items:start}
+.console-panel {min-width:0;padding:16px;background:#fff;border:1px solid #d5dee7;border-radius:8px}
+.hand-panel {border-top:3px solid #245fc8;padding-top:14px}
+.panel-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.panel-heading label {display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;max-width:100%}
+.panel-heading select {max-width:185px;font-size:12px;padding:5px 6px}
+.muted,figcaption {color:#67768b;font-size:12px}
+.piper-page figure {margin:0;min-width:0}
+.preview {display:flex;align-items:center;justify-content:center;overflow:hidden;background:#182437;border-radius:5px}
+.scene-preview {height:clamp(155px,25vh,230px)}
+.hand-preview {height:clamp(205px,34vh,300px)}
+.preview img,.preview video {display:block;width:100%;height:100%;object-fit:contain}
+.preview video {transform:scaleX(-1)}
+.piper-page figcaption {margin-top:6px}
+.start-pose-area {border-top:1px solid #e3e9f0;padding-top:13px;margin-top:18px}
+.start-pose-area output {font-size:12px;color:#67768b}
+.gesture-status {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;padding:12px 0 10px;border-bottom:1px solid #e3e9f0}
+.gesture-status>div {min-width:0}
+.gesture-status output {margin:4px 0 0;font-size:14px}
+#gesture {font-size:16px;font-weight:600;color:#245fc8}
+.piper-page output,.piper-page small {display:block;overflow-wrap:anywhere}
+.piper-page output {margin:7px 0}
+.buttons {display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.piper-page button {padding:8px 10px;font-size:13px;min-height:38px;line-height:1.35}
+.teleop-actions {display:grid;grid-template-columns:1fr .9fr 1.2fr;gap:8px;margin:14px 0}
+.teleop-actions button {min-height:44px}
+#pause {background:#a92c27;color:#fff;border:2px solid #7d211d;font-weight:700}
+#pause:hover:enabled {background:#8e211d}
+.motion-options {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px}
+.motion-options label,.note-field {display:grid;gap:5px;font-size:12px;color:#67768b;min-width:0}
+.motion-options select {width:100%;font-size:13px;color:#233145}
+.gesture-help {margin:12px 0 5px;font-size:13px;line-height:1.7}
+.dispatch-area {margin-top:13px;padding-top:12px;border-top:1px solid #e3e9f0}
+.dispatch-area output {font-size:13px;margin:5px 0}
+#pause-reason,#notice {color:#924318}
+#pause-reason:empty,#notice:empty,#trial-limits:empty {display:none}
+#stop-state {font-weight:600}
+#notice {font-size:13px;line-height:1.55;margin-top:6px;overflow-wrap:anywhere}
+.safety-note {font-size:11px;color:#67768b;line-height:1.6;margin-top:12px}
+.device-sidebar {display:grid;gap:14px;min-width:0}
+#feedback {font-size:12px;color:#67768b;line-height:1.7;margin-top:10px}
+.position-readouts {margin-top:12px;padding:8px 11px;background:#f5f8fc;border-left:3px solid #245fc8;font-variant-numeric:tabular-nums}
+.position-readouts output {font-size:13px;line-height:1.75;margin:7px 0}
+#actual-position {font-weight:600}
+#target-position {color:#67768b}
+.recording-panel .panel-heading {gap:4px 12px}
+#phase {font-size:12px;color:#67768b;margin:0}
+.note-field input {width:100%;min-width:0;border:1px solid #cbd5e2;border-radius:5px;padding:8px 9px;font:inherit;font-size:14px;color:#233145;background:#fff}
+.note-field input:focus-visible {outline:3px solid #8fbbff;outline-offset:2px}
+.record-actions {display:grid;grid-template-columns:1fr 1fr}
+.save-actions {display:grid;grid-template-columns:1fr 1.2fr}
+#journal {font-size:12px;color:#67768b}
+#exit {margin-top:8px}
+[hidden] {display:none!important}
+@media(min-width:1700px) {.console-layout{grid-template-columns:minmax(250px,1fr) minmax(430px,1.4fr) minmax(350px,1fr)}.hand-preview{height:320px}.scene-preview{height:245px}}
+@media(max-width:1080px) {
+  .console-layout {grid-template-columns:minmax(230px,.85fr) minmax(390px,1.4fr)}
+  .scene-panel {grid-column:1;grid-row:1}
+  .hand-panel {grid-column:2;grid-row:1 / span 2}
+  .device-sidebar {grid-column:1;grid-row:2}
+}
+@media(max-width:720px) {
+  .piper-page main {padding:10px}
+  .station-header {gap:7px;margin-bottom:10px}
+  .piper-page h1 {font-size:21px}
+  .console-layout {display:flex;flex-direction:column;gap:12px}
+  .console-panel,.device-sidebar {width:100%}
+  .hand-panel {order:0}.scene-panel{order:1}.device-sidebar{order:2}
+  .hand-preview {height:230px}.scene-preview{height:185px}
+  .console-panel {padding:13px}
+}
+@media(max-width:390px) {
+  .motion-options,.gesture-status {grid-template-columns:1fr}
+  .teleop-actions {grid-template-columns:1fr 1fr}
+  #pause {grid-column:1 / -1}
+}
+@media(prefers-reduced-motion:reduce) {.piper-page button{transition:none}}

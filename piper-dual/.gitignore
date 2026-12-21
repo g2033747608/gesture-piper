@@ -1,0 +1,32 @@
+# Local runtime output and dependencies
+.local/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+node_modules/
+.pytest_cache/
+runs/
+demonstration/
+*.log
+*.jsonl
+*.mp4
+*.zip
+
+# Historical workstation copies and device verification captures
+/.before-*/
+/before-*/
+/deployment-hardware.json
+/home80-verification.json
+
+# Local credentials
+.env
+.env.*
+!.env.example
+.netrc
+.git-credentials
+.ssh/
+*.pem
+*.key
+*.p12
+*.pfx

@@ -1,0 +1,19 @@
+{
+  "task_id": "single_pick",
+  "display_name": "单臂抓放",
+  "result_source": "operator",
+  "policy_camera": "policy_rgb",
+  "gesture_policy": "palm_fist_level_v2",
+  "action_frame": "piper_base",
+  "state_fields": [
+    "joint_rad[6]",
+    "xyz_m[3]",
+    "rpy_rad[3]",
+    "width_m"
+  ],
+  "action_fields": [
+    "xyz_m[3]",
+    "rpy_rad[3]",
+    "width_m"
+  ]
+}
