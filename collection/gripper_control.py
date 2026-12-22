@@ -1,7 +1,7 @@
 """Bounded, rate-limited jaw motion with a probable-contact latch.
 
 Width and torque can identify a plausible obstruction, not prove a secure grasp.
-Only an explicit open gesture releases a confirmed contact target.
+An explicit open gesture or operator-authorized homing can release a contact target.
 """
 import math
 from .settings import parameter
@@ -10,10 +10,18 @@ POLICY_KEYS=('object_width_m','object_tolerance_m','contact_effort_raw',
              'contact_confirm_s','contact_still_m','contact_gap_m',
              'max_target_lead_m','close_timeout_s','enable_timeout_s')
 
-def contact_window(policy):
-    tolerance = policy['object_tolerance_m']
-    return (policy['object_width_m'] - tolerance,
-            policy['object_width_m'] + policy.get('object_upper_tolerance_m', tolerance))
+def home_release_required(fb, safety, goal):
+    if fb is None or goal is None:
+        return False
+    device = fb.get('device', {})
+    if device.get('gripper_hold_target_m') is not None:
+        return True
+    width = fb.get('width_m')
+    effort = device.get('gripper_effort_raw')
+    return (device.get('gripper_enabled') is True and type(width) in (int, float)
+            and width < goal - safety['gripper_check']['arrival_tolerance_mm'] / 1000
+            and type(effort) in (int, float) and math.isfinite(effort)
+            and abs(effort) >= safety['gripper_policy']['contact_effort_raw'])
 
 
 def validate_gripper_policy(s):
@@ -24,12 +32,11 @@ def validate_gripper_policy(s):
     for key in p:
         if type(p[key]) not in (int,float) or not math.isfinite(p[key]) or p[key]<=0:
             raise ValueError('夹持参数无效：'+key)
-    low, high = contact_window(p)
-    if (not s['gripper_min_m'] < low < high < s['gripper_command_max_m']
+    if (not 0<=s['gripper_min_m']<s['gripper_command_max_m']<=s['gripper_max_m']
             or not p['contact_still_m']<p['contact_gap_m']<p['max_target_lead_m']
             or not 0<p['contact_effort_raw']<=s['gripper_effort_raw']
             or p['contact_confirm_s']>=p['close_timeout_s']):
-        raise ValueError('夹持尺寸、力矩或时间参数不匹配')
+        raise ValueError('夹爪行程、力矩或时间参数不匹配')
 
 class GripperControl:
     def __init__(self,safety):
@@ -123,9 +130,6 @@ class GripperControl:
             elif self.contact_since is None or abs(measured-self.contact_width)>self.p['contact_still_m']:
                 self.contact_since=stamp;self.contact_width=measured
             elif stamp-self.contact_since>=self.p['contact_confirm_s']:
-                low, high = contact_window(self.p)
-                if not low <= measured <= high:
-                    raise ValueError('夹爪在木块尺寸之外受阻，已请求保持')
                 self.state='contact_hold'
                 # Retain the bounded closing target and its torque limit; do
                 # not retarget measured width and remove the gripping preload.

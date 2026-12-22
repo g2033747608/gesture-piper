@@ -2,14 +2,13 @@ import {requestApi,transitBudget} from './transport.js';
 import {startupPresentation,canReturnHome,gripperPresentation} from './status-panel.js';
 import {configureControls,TRANSPORT} from './control-config.js';
 import {handMeasurement} from './hand-measurement.js';
-import {SingleInteractionState,createSingleJournal} from './single-interaction-state.js';
+import {SingleInteractionState,createSingleJournal,stationGestureParameters} from './single-interaction-state.js';
 import {isXyGesture,isUncertainGesture,handGestureText} from './gesture-modes.js';
 import {HandVideo} from './hand-video.js';
 import {recordedMeasurement,recordedControl,GESTURE_IDS,GESTURE_SCHEMA,SHAPE_IDS,SHAPE_SCHEMA,WRIST_FILTER,WristJournalFilter} from './demonstration-fields.js';
 
-const SINGLE_MOTION_GAIN_MULTIPLIER=2;
 const XY_GESTURE_DROPOUT_MAX_MS=70;
-const $=id=>document.getElementById(id), engine=new SingleInteractionState({xy_smoothing_ms:150});
+const $=id=>document.getElementById(id), engine=new SingleInteractionState();
 const wristFilter=new WristJournalFilter();
 const client=sessionStorage.piperClient ||= crypto.randomUUID();
 let st={}, owned=false, token, stream,worker,ready=false, busy=false, busyControl=null, frame=0,lastVideo=-1;
@@ -162,8 +161,7 @@ function drawStatus(){
 async function poll(){
   const a=performance.now(),s=await api('status'),b=performance.now();
   if(seenSession && seenSession!==s.session){location.reload();return;}
-  const gestureParameters={...s.gesture_parameters,
-    motion_gain:s.gesture_parameters.motion_gain*SINGLE_MOTION_GAIN_MULTIPLIER};
+  const gestureParameters=stationGestureParameters(s.gesture_parameters);
   configureControls(gestureParameters,s.transport_parameters);
   seenSession=s.session;token=s.token;connectionFailure=null;lastStatusAt=b;
   // Conservative lower bound for capture time. No clock synchronisation by wall clocks.
@@ -428,9 +426,12 @@ async function action(name){
     if(name==='camera'){await camera();return;}
     if(name==='check'){await poll();return;}
     if(name==='home'){
+      const releaseHeld=st.gripper_release_required===true;
+      if(releaseHeld&&!confirm('夹爪可能仍夹着物体。确认木块已放稳或夹爪为空，且夹爪周围和回初态路径已清空。继续会先原地张爪，再回初态。'))return;
       revokeControl('return_home');epoch++;engine.interrupt('operator_pause');
-      const r=await api('home',{});if(!r.ok)throw Error(r.reason);
-      notice('正在低速回初态；可按 Esc 暂停，到位后需手动启用遥操。');return;
+      const r=await api('home',{release_held:releaseHeld});if(!r.ok)throw Error(r.reason);
+      notice(releaseHeld?'正在原地张爪，再低速回初态。可按 Esc 暂停。':
+        '正在低速回初态并张爪。可按 Esc 暂停，到位后需手动启用遥操。');return;
     }
     if(name==='teach'){await api('teach',{});return;}
     if(name==='arm'){
@@ -461,14 +462,16 @@ async function action(name){
       await api('mark',{episode:activeEpisode,outcome:name,reason:$('note').value});
       await waitRecognition();handBoundary=handJournal.freeze(Date.now());return;
     }
-    if(name==='partial'&&!confirm('将明确标记完整性问题，并保留可用的原始流。继续保存？'))return;
+    if(name==='partial'&&!confirm('未通过完整性检查的真机示范会移到回收站，不会编号。继续？'))return;
     let boundary=handBoundary||handJournal.freeze(Date.now()),hand=null;
     try{await waitRecognition();boundary=await handJournal.flushBoundary(boundary);hand=videoLog&&await videoLog.finish();}
     catch(e){if(name!=='partial')throw e;boundary={...boundary,error:e.message};}
     const saved=await api('save',{episode:activeEpisode,boundary,hand_video:hand,allow_incomplete:name==='partial',
       skipped_control_requests:skippedControls});
     activeEpisode=null;videoLog=null;frozen=false;epoch++;engine.resetForScene();handJournal=journal(client+':'+crypto.randomUUID());
-    notice('已保存 '+saved.episode_id+(saved.complete?'':' · 不完整 '+saved.issues.join('，')));
+    if(saved.archive_status==='success')notice('已保存成功示范 '+saved.demo_number+' · '+saved.recording_directory);
+    else if(saved.archive_status==='discarded')notice('本条未进入成功示范目录，已移到回收站。');
+    else notice('已保存 '+saved.episode_id+(saved.complete?'':' · 不完整 '+saved.issues.join('，')));
   }finally{pendingOp=false;if(!exited)await poll();else{drawStatus();$('connection').textContent='采集已退出';}}
 }
 for(const id of ['camera','arm','pause','home','teach','check','start','success','failure','abandoned','save','partial','exit','takeover']){

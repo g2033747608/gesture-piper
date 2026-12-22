@@ -7,14 +7,14 @@
 | 参数 | 值 | 含义 |
 |---|---|---|
 | gripper_motion_enabled | true | 开启手势夹爪 |
-| gripper_min_m | 0.035 | 空夹时最小目标35mm；原50mm无法夹40mm木块 |
+| gripper_min_m | 0.030 | 空夹时最小闭合目标为30mm |
 | gripper_command_max_m | 0.080 | 张掌目标最大80mm；启动时若已更宽，不会因张掌反向收紧 |
 | gripper_max_m | 0.100 | 反馈与SDK边界仍为100mm |
 | gripper_speed_m_s | 0.006 | 软件目标每秒推进6mm，50Hz时每次最多0.12mm；不保证实际机械速度 |
-| gripper_effort_raw | 300 | SDK限矩0.3N·m，不是夹持力牛顿值 |
-| gripper_policy.object_width_m | 0.040 | 预期木块夹持方向尺寸 |
-| gripper_policy.object_tolerance_m | 0.004 | 比名义尺寸小4mm，即下界36mm |
-| gripper_policy.object_upper_tolerance_m | 0.007 | 名义尺寸加7mm，即上界47mm，覆盖本次确认接触的46.3mm |
+| gripper_effort_raw | 400 | 手势夹爪的 SDK 限矩为 0.40 N·m。回初态开爪仍受诊断限矩约束 |
+| gripper_policy.object_width_m | 0.040 | 保留旧配置的名义尺寸记录 |
+| gripper_policy.object_tolerance_m | 0.004 | 保留旧配置的尺寸记录 |
+| gripper_policy.object_upper_tolerance_m | 0.007 | 保留旧配置的尺寸记录 |
 | gripper_policy.release_confirm_s | 0.5 | 搬运中连续张掌半秒开始松开，中途换手势重新计时 |
 | gripper_policy.contact_effort_raw | 100 | 力矩反馈达到此值才参与接触判定；初始试用值，需真机校准 |
 | gripper_policy.contact_confirm_s | 0.3 | 持续接触确认时间 |
@@ -24,7 +24,7 @@
 | gripper_policy.close_timeout_s | 12 | 超时未确认接触则请求保持，不自动重试 |
 | gripper_policy.enable_timeout_s | 1 | 使能后等待新鲜确认反馈的时间 |
 
-宽度停止变化、力矩上升、目标仍在施压并持续0.3秒，且开度在36–47mm内时，界面显示“检测到接触，保持夹持，请观察确认”。程序保留最后的有限闭合目标及限矩，避免暂停时把目标改回实测开度而卸掉夹持预紧。缓存或过期反馈不能累积接触时间。尺寸窗口外受阻会请求保持；到35mm仍未确认接触时显示未夹到，不报告成功。
+宽度停止变化、力矩达到阈值、目标仍在施压并持续0.3秒时，夹爪自动保持，界面显示“检测到接触，保持夹持，请观察确认”。接触判定适用于夹爪行程内的开度。程序保留最后的有限闭合目标及限矩，避免暂停时把目标改回实测开度而卸掉夹持预紧。缓存或过期反馈不能累积接触时间。到闭合下限仍未确认接触时显示未夹到。
 
 这些信号只能判断“可能接触到物体”，无法自动证明夹稳或识别材质，也不能区分同尺寸障碍物。没有增加自动加力、自动重夹或打滑恢复。第一次应靠近桌面短距离确认，先看接触提示和实际夹持，再低位抬起；若滑动，先检查夹指对中、摩擦、实际宽度和日志中的力矩，不能盲目加大力度。夹着的方块可能低于原工具最低点，现有桌面保护没有自动计算木块下伸量。
 

@@ -13,8 +13,10 @@ from .routes import application
 from .timeline import ROOT,config,now,read,write
 from .recording_gate import StartPose
 from .motion_guard import usable,validate_limits
+from .gripper_control import home_release_required
 from .workspace import workspace_status
 from .cameras import Camera
+from .demonstration_archive import SingleDemonstrations
 from .recorder import Episode,line
 from .robot_bridge import Bridge
 from .sdk_contract import SDK_VERSION,SDK_INTERFACE
@@ -37,6 +39,9 @@ class Station:
         demonstration=self.station.get('demonstration',{})
         self.engineering_recording=bool(engineering and demonstration.get('enabled'))
         destination=Path(demonstration['root'])/'single' if demonstration.get('enabled') and mode!='mock' and base is None else self.base/'datasets/single_pick'
+        self.demo_archive=(SingleDemonstrations(destination,Path.home()/'.local/share/Trash')
+                           if demonstration.get('enabled') and mode=='live' and base is None else None)
+        self.demo_can_offset=0
         self.root=destination/self.sid
         self.logs=self.base/'logs'/self.sid
         self.logs.mkdir(parents=True)
@@ -186,6 +191,8 @@ class Station:
                             last_dispatch_s=times[-1] if times else None),
                         gesture_parameters=self.task['gesture_parameters'],speed_presets=self.safety['speed_presets'],
                         gripper_motion_enabled=self.safety['gripper_motion_enabled'],max_feedback_age_s=self.safety['max_feedback_age_s'],
+                        gripper_release_required=(self.mode=='live' and self.safety['gripper_motion_enabled']
+                            and home_release_required(self.fb,self.safety,self.safety['startup'].get('home_gripper_width_m'))),
                         max_command_age_s=self.safety['max_command_age_s'],
                         transport_parameters=self.safety['transport'],config_source='config/control.json',
                         config_revision=hashlib.sha256(json.dumps(settings(),sort_keys=True).encode()).hexdigest()[:12],
@@ -204,7 +211,8 @@ class Station:
                         engineering_recording=self.engineering_recording,
                         recording_ready=(self.pose.check(now(),teaching=self.engineering_recording)
                             if all(c.healthy() for c in self.cameras.values()) else dict(ready=False,reason='相机未就绪')),
-                        recording_directory=str(self.ep.folder if self.ep else self.root),
+                        recording_directory=str(self.ep.folder if self.ep else (
+                            self.demo_archive.daily_folder() if self.demo_archive else self.root)),
                         target_start=self.pose.target and self.pose.target['feedback'],
                         episode=self.ep.id if self.ep else None,
                         phase=('cutoff' if self.ep.end else 'recording') if self.ep else 'idle',
@@ -221,7 +229,7 @@ class Station:
                 self.runtime=dict(self.runtime,phase='checking',label='检查当前位置',detail='',initialized=False,teleop_ready=False,progress=None)
                 self.last_result=None
                 self.pose.samples.clear()
-                try:self.bridge.initialize(open_gripper=True)
+                try:self.bridge.initialize(open_gripper=True,release_held=d.get('release_held') is True)
                 except Exception:
                     self.runtime.update(phase='failed',label='回初态未开始',detail='无法向控制进程提交请求')
                     raise
@@ -329,6 +337,8 @@ class Station:
                                  object_placement=d.get('placement',''),hand_camera=d['hand_camera'],
                                  clock_sync=d.get('clock_sync'),hand_parameters=d.get('hand_parameters'),
                                  frame_at_start={n:c.count for n,c in self.cameras.items()})
+                    if self.demo_archive:
+                        self.demo_can_offset=(self.root/'device/can.jsonl').stat().st_size
                     self.ep=Episode(self.root,self.station,initial,list(self.cameras),
                         metadata=dict(engineering=self.engineering_recording or self.mode=='mock',training_approved=False,
                                       start_pose_verified=self.pose.check(now())['ready']))
@@ -366,6 +376,10 @@ class Station:
                 ep.saving=True
             try:
                 result=ep.finish(b,d.get('hand_video'),d.get('allow_incomplete') is True)
+                if self.demo_archive:
+                    try:result=self.demo_archive.save(ep.folder,result,self.demo_can_offset)
+                    except OSError as exc:
+                        raise ValueError('示范归档失败，可重试保存：'+str(exc)) from exc
                 with self.lock:self.ep=None
                 return result
             finally:
@@ -397,5 +411,9 @@ class Station:
         if self.ep:
             if not self.ep.end:self.ep.stop('abandoned','service_shutdown',self.fb)
             for f in self.ep.files.values():f.close()
+            if self.demo_archive and self.ep.outcome in ('failure','abandoned'):
+                try:self.demo_archive.discard(self.ep.folder)
+                except (OSError,ValueError) as exc:
+                    line(self.diag,dict(event='demo_archive_error',t=now(),reason=str(exc)))
         self.diag.close()
         self.journal.close()

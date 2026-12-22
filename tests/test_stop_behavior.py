@@ -73,11 +73,11 @@ class StopBehaviorTests(unittest.TestCase):
         self.errors = []
         self.mode = 'live'
 
-    def start(self, mode='live'):
+    def start(self, mode='live', initialize=False):
         self.mode = mode
         def main():
             try:
-                run(self.robot, mode, self.station, self.safety, self.src, self.out)
+                run(self.robot, mode, self.station, self.safety, self.src, self.out, initialize=initialize)
             except Exception as exc:
                 self.errors.append(exc)
         self.thread = threading.Thread(target=main, daemon=True)
@@ -121,6 +121,27 @@ class StopBehaviorTests(unittest.TestCase):
         self.src.rows.put(None)
         self.thread.join(2)
         self.assert_hold_only()
+
+    def test_home_held_jaw_requires_confirmation_and_never_drops_arm_on_failed_release(self):
+        self.safety['startup']['home_gripper_width_m']=.08
+        self.robot.width=.0508
+        self.robot.gripper_hold_target=.04887
+        def release(goal,allowed,observe,*,release_at_rest,before_send):
+            self.assertTrue(release_at_rest and allowed())
+            self.robot.calls.append(('release',goal))
+            before_send()
+            self.robot.stale=True
+            raise ValueError('lost feedback during release')
+        self.robot.align_home_gripper=release
+        self.start(initialize=True)
+        result=self.command('initialize',open_gripper=True)
+        self.assertFalse(result['ok'])
+        self.assertIn('可能仍在夹持',result['reason'])
+        self.assertEqual(self.robot.calls,[])
+        result=self.command('initialize',open_gripper=True,release_held=True)
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['stop']['action'],'stop_unconfirmed')
+        self.assertEqual(self.robot.calls,[('release',.08)])
 
     def test_mode_preparation_failure_holds_without_damped_drop(self):
         def cancelled(target,may_send=lambda:True):

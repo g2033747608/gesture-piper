@@ -6,7 +6,7 @@ import uuid
 import cv2
 import pyarrow as pa
 import pyarrow.parquet as pq
-from .timeline import now,write
+from .timeline import now,read,write
 
 def line(f, row):
     f.write(json.dumps(row,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n')
@@ -81,6 +81,8 @@ class Episode:
         self.hand_bytes+=len(body)
 
     def finish(self,boundary,hand,allow_incomplete=False):
+        if self.folder.name==self.id:
+            return read(self.folder/'episode.json')
         if self.end is None:raise ValueError('先标记本条结束')
         problems=list(self.errors)
         for cam in self.streams:
@@ -135,4 +137,5 @@ class Episode:
         write(self.folder/'episode.json',doc)
         dest=self.folder.with_name(self.id)
         self.folder.rename(dest)
+        self.folder=dest
         return doc

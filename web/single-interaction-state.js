@@ -16,6 +16,11 @@ export function operationExplicitlyRejected(error) {
 
 export const SINGLE_DEFAULTS = GESTURE;
 
+// Apply the workstation gain once to the raw server settings in either mode.
+export function stationGestureParameters(gesture) {
+  return {...gesture, motion_gain:gesture.motion_gain*2, xy_smoothing_ms:150};
+}
+
 /** Smooth small changes in XY direction without replaying motion on a stop. */
 export function smoothXyDelta(delta, captureMs, previous, timeConstantMs) {
   const magnitude = Math.hypot(...delta);

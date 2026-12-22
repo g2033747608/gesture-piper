@@ -2,7 +2,8 @@ import math
 import time
 import unittest
 from types import SimpleNamespace as NS
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+from collection.gripper_control import home_release_required
 from collection.timeline import now,config
 from collection.robot_bridge import PiperRobot, MotionNotSent
 
@@ -62,6 +63,59 @@ class SdkContractTests(unittest.TestCase):
         self.assertTrue(self.r.read()['fault'])
         self.r.arm.GetArmGripperMsgs.return_value.gripper_state.foc_status.driver_enable_status=False
         self.assertFalse(self.r.read()['enabled'])
+
+    def simulate_home_release(self):
+        self.r.safety=config(False)[1]
+        self.r._gripper_hold_target_m=.04887
+        self.r._gripper_control_state='contact_hold'
+        clock=[100.]
+        width=[.0508]
+        feedback=self.r.read()
+        def read():
+            drives=[dict(high_fresh=True,low_fresh=True,high_receipt_s=clock[0],speed_mrad_s=0)
+                    for _ in range(6)]
+            device=dict(feedback['device'],drives=drives,gripper_source_s=clock[0],
+                        gripper_hold_target_m=self.r._gripper_hold_target_m,gripper_effort_raw=-314)
+            return dict(feedback,device=device,source_s=clock[0],width_m=width[0])
+        def open_to(raw,*_):
+            width[0]=raw/1000000
+            self.r.raw.last[0x159]=clock[0]
+        self.r.read=read
+        self.r.arm.GripperCtrl.side_effect=open_to
+        def sleep(seconds):
+            clock[0]+=seconds
+        return patch.multiple('collection.piper_robot', now=lambda:clock[0], time=NS(sleep=sleep))
+
+    def test_home_release_opens_in_place_and_clears_latch(self):
+        with self.simulate_home_release():
+            fb=self.r.read()
+            self.assertTrue(home_release_required(fb,self.r.safety,.08))
+            fb['device']['gripper_hold_target_m']=None
+            self.assertTrue(home_release_required(fb,self.r.safety,.08))  # After a bridge restart.
+            self.r.safety['startup']['target_joint_deg']=[1,2,3,4,5,6]
+            with self.assertRaisesRegex(ValueError,'仍在保持'):
+                self.r.align_home_gripper(.08,lambda:True)
+            self.r.arm.GripperCtrl.assert_not_called()
+            fb=self.r.align_home_gripper(.08,lambda:True,release_at_rest=True)
+        self.assertAlmostEqual(fb['width_m'],.08)
+        self.assertIsNone(self.r._gripper_hold_target_m)
+        self.assertEqual(self.r._gripper_control_state,'open')
+        widths=[]
+        for command in self.r.arm.GripperCtrl.call_args_list:
+            width,effort,enable,zero=command.args
+            widths.append(width)
+            self.assertEqual((effort,enable,zero),(300,1,0))
+        self.assertTrue(all(0<b-a<=121 for a,b in zip([50800]+widths,widths)))
+        self.r.arm.JointCtrl.assert_not_called()
+        self.r.arm.MotionCtrl_2.assert_not_called()
+
+    def test_home_release_stops_sending_when_cancelled(self):
+        with self.simulate_home_release():
+            with self.assertRaises(InterruptedError):
+                self.r.align_home_gripper(.08,lambda:self.r.arm.GripperCtrl.call_count<1,
+                                          release_at_rest=True)
+        self.assertEqual(self.r.arm.GripperCtrl.call_count,1)
+        self.assertIsNone(self.r._gripper_hold_target_m)
 
     def test_cached_sdk_packet_retains_source_time(self):
         self.r.arm.GetArmEndPoseMsgs.return_value.time_stamp-=.01

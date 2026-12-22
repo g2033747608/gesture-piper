@@ -81,11 +81,11 @@
   "gripper": {
     "gripper_motion_enabled": true,
     "gripper_speed_m_s": 0.006,
-    "gripper_min_m": 0.035,
+    "gripper_min_m": 0.030,
     "gripper_max_m": 0.1,
     "gripper_command_max_m": 0.08,
     "gripper_sdk_units_per_m": 1000000,
-    "gripper_effort_raw": 300,
+    "gripper_effort_raw": 400,
     "fixed_gripper_tolerance_m": 0.0005,
     "gripper_policy": {
       "object_width_m": 0.04,

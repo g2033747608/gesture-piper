@@ -13,6 +13,7 @@ import signal
 from pathlib import Path
 from .motion_guard import InputDropped, JointLimitReached, usable, trial_feedback, within
 from .command_stream import CommandStream, PeriodicClock
+from .gripper_control import home_release_required
 from .timeline import now, config
 from .settings import settings,parameter
 from .sdk_contract import SDK_VERSION,SDK_INTERFACE,create_interface,check_transmit_results
@@ -247,6 +248,7 @@ def run(robot,mode,station,safety,src,out,initialize=False):
             dispatch_reason=None
             feedback_before=feedback_diagnostic(fb)
             startup_finished=False
+            release_attempted=False
             if cancelled:
                 # An urgent HOLD can leave older input requests in the queue.
                 # Discard those requests without stopping the newer held lease.
@@ -267,6 +269,13 @@ def run(robot,mode,station,safety,src,out,initialize=False):
                              if safety['gripper_motion_enabled'] and msg.get('open_gripper') is True else None)
                     def allowed():
                         return inbox.active_motion_allowed() and not output_failed.is_set()
+                    def observe_gripper(sample):
+                        nonlocal fb
+                        fb=sample
+                        emit('feedback',feedback=sample,armed=False,runtime=runtime.snapshot(sample))
+                    def mark_release():
+                        nonlocal release_attempted
+                        release_attempted=True
                     def startup_event(event):
                         nonlocal fb
                         if event.get('feedback') is not None:fb=event['feedback']
@@ -276,6 +285,19 @@ def run(robot,mode,station,safety,src,out,initialize=False):
                             else:
                                 runtime.update(event['phase'],progress=event.get('progress'))
                         emit('startup',event=event,feedback=fb,runtime=runtime.snapshot(fb))
+                    if width is not None:
+                        fb=robot.read()
+                        usable(fb,now(),safety)
+                        if home_release_required(fb,safety,width):
+                            if msg.get('release_held') is not True:
+                                raise ValueError('夹爪可能仍在夹持。请确认木块已放稳或夹爪为空，再回初态并张爪。')
+                            if not allowed():
+                                raise InterruptedError('回初态已取消')
+                            runtime.update('settling',detail=f'原地张爪至 {width*1000:g} mm，再回初态')
+                            emit('startup',event=dict(event='home_gripper_release',target_width_m=width),
+                                 feedback=fb,runtime=runtime.snapshot(fb))
+                            fb=robot.align_home_gripper(width,allowed,observe_gripper,
+                                                        release_at_rest=True,before_send=mark_release)
                     result=initialize_robot(robot,station,safety,startup_event,may_continue=allowed)
                     fb=result.get('feedback')
                     if result['result']!='initial_pose_ready':
@@ -288,8 +310,7 @@ def run(robot,mode,station,safety,src,out,initialize=False):
                     if safety['gripper_motion_enabled']:
                         fb=robot.enable_gripper(may_continue=allowed)
                         if width is not None:
-                            fb=robot.align_home_gripper(width,allowed,
-                                lambda sample:emit('feedback',feedback=sample,armed=False,runtime=runtime.snapshot(sample)))
+                            fb=robot.align_home_gripper(width,allowed,observe_gripper)
                     reference={k:fb[k] for k in ('joint_rad','xyz_m','rpy_rad','width_m')}
                     _,bound=apply_trial(station,safety,dict(safety,reference=reference))
                     safety.clear();safety.update(bound);guard=CommandStream(safety)
@@ -320,7 +341,9 @@ def run(robot,mode,station,safety,src,out,initialize=False):
                 elif op=='pause':
                     stopped=disarm('operator_pause')
                     if stopped and stopped['action']!='hold_requested':
-                        raise ValueError('无法确认保持；已尝试故障停止，机械臂可能下落')
+                        if stopped['action']=='damped_stop_requested':
+                            raise ValueError('无法确认保持；已尝试故障停止，机械臂可能下落')
+                        raise ValueError('无法确认保持；请现场检查机械臂和夹爪')
                 elif op=='control':
                     target=guard.accept(msg,fb,now())
                     input_generation=inbox.active_token()
@@ -364,8 +387,10 @@ def run(robot,mode,station,safety,src,out,initialize=False):
                      regulation=[],handling_s=handling_s,dispatch_started_s=None,dispatch_returned_s=None)
             except Exception as exc:
                 if op=='initialize':
-                    if startup_finished:
-                        last_stop,held=request_stop(robot,safety,str(exc))
+                    if startup_finished or release_attempted:
+                        # Failure during jaw-only release must not initiate arm descent.
+                        last_stop,held=request_stop(robot,safety,str(exc),damped_fallback=startup_finished)
+                        if held is not None:fb=held
                     if not runtime.initialized:runtime.update('failed',str(exc),initialized=False)
                     emit('startup_complete',ok=False,reason=str(exc),stop=last_stop,runtime=runtime.snapshot(fb))
                 if guard.armed:
@@ -414,9 +439,10 @@ class Bridge:
         self.reader=threading.Thread(target=listen,daemon=True)
         self.reader.start()
 
-    def initialize(self,open_gripper=False):
+    def initialize(self,open_gripper=False,release_held=False):
         with self.lock:
-            self.proc.stdin.write(json.dumps(dict(op='initialize',id=uuid.uuid4().hex,open_gripper=open_gripper))+'\n')
+            self.proc.stdin.write(json.dumps(dict(op='initialize',id=uuid.uuid4().hex,
+                                                  open_gripper=open_gripper,release_held=release_held))+'\n')
             self.proc.stdin.flush()
 
     def request(self,op,**fields):

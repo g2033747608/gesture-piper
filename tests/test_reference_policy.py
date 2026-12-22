@@ -192,6 +192,7 @@ class TrialTests(unittest.TestCase):
         from collection.service import Station
         station=object.__new__(Station)
         station.safety=self.setup_profile()[1]
+        station.engineering_recording=False
         for operation in ('start','teach'):
             with self.subTest(operation=operation),self.assertRaisesRegex(ValueError,'正式录制尚未验收'):
                 station.op(operation,{})

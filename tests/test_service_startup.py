@@ -13,10 +13,16 @@ class ServiceStartupTests(unittest.TestCase):
         return s
     def test_home_is_async_and_locks_teleop_until_completion(self):
         s=self.home_station();result=s.op('home',{})
-        self.assertTrue(result['accepted']);s.bridge.initialize.assert_called_once()
+        self.assertTrue(result['accepted'])
+        s.bridge.initialize.assert_called_once_with(open_gripper=True,release_held=False)
         self.assertFalse(s.runtime['teleop_ready']);self.assertFalse(s.runtime['initialized'])
         with self.assertRaisesRegex(ValueError,'正在回初态'):s.op('home',{})
         s.bridge.initialize.assert_called_once()
+    def test_only_explicit_boolean_authorizes_release(self):
+        for value,expected in [(True,True),('true',False),(1,False)]:
+            s=self.home_station()
+            s.op('home',{'release_held':value})
+            s.bridge.initialize.assert_called_once_with(open_gripper=True,release_held=expected)
     def test_home_does_not_interrupt_recording_or_active_teleop(self):
         for key,value in [('ep',object()),('armed',True),('lease','operator'),('mode','read-only')]:
             s=self.home_station();setattr(s,key,value)
