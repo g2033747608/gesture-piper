@@ -327,7 +327,7 @@ class Pair:
                 if not 0 <= now()-captured <= self.limits['max_command_age_s'] or captured < self.since:
                     return dict(dropped=True)
                 measurement_id=body.get('measurement_id',str(self.epoch)+'-'+str(seq))
-                if not isinstance(measurement_id,str) or not 1<=len(measurement_id)<=160:
+                if not isinstance(measurement_id,str) or not 1<=len(measurement_id)<=self.limits['transport']['measurement_id_max_chars']:
                     raise ValueError('无效测量编号')
                 messages = {}
                 for s in SIDES:

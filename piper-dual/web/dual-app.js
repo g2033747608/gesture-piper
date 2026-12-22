@@ -53,7 +53,7 @@ async function api(op, body, keepalive = false) {
     'X-Piper-Session':config.nonce,'X-Piper-Client':client}, body:blob?body:JSON.stringify(body)});
   const controller = new AbortController();
   options.signal = controller.signal;
-  const timeout = setTimeout(()=>controller.abort(), op==='save'?120000:blob?20000:config?.transport.request_timeout_ms ?? 3500);
+  const timeout = setTimeout(()=>controller.abort(), op==='save'?120000:blob?config.transport.upload_timeout_ms:config?.transport.request_timeout_ms ?? 3500);
   try {
     const response = await fetch('/api/'+op, options);
     if (!response.ok) {
@@ -102,7 +102,7 @@ async function poll() {
   try {
     const next = await api('status');
     const end = performance.now(), rtt = end-start;
-    if (end-lastSync > 15000) bestRtt = Infinity;
+    if (end-lastSync > config.transport.clock_sync_refresh_ms) bestRtt = Infinity;
     if (rtt <= bestRtt) {
       clockOffset = next.server_s - (start+end)/2000; bestRtt = rtt; lastSync = end;
     }
@@ -131,13 +131,12 @@ async function poll() {
     $('stop-state').textContent=next.stopping?'双臂正在停止':next.active?'遥操中':'遥操关闭';
     const s = $('view').value, img=$('scene');
     img.closest('figure').querySelector('figcaption').textContent=(s==='scene'?'场景相机':names[s]+'腕部相机')+' · '+(next.cameras?.[s]?.ready?'在线':'等待画面');
-    if(next.cameras?.[s]?.ready) img.src='/api/camera/'+s+'?t='+Math.round(end);
-    else img.removeAttribute('src');
+    if(!next.cameras?.[s]?.ready) img.removeAttribute('src');
     refreshButtons();
   } catch(e) {
     if (token || owningHome) await pause('服务连接中断');
     $('connection').textContent = '服务连接中断'; status = null; refreshButtons();
-  } finally {setTimeout(poll,350);}
+  } finally {setTimeout(poll,config.transport.poll_interval_ms);}
 }
 function align(measurement) {
   if (!alignment) return;
@@ -196,7 +195,7 @@ function logMeasurement(measurement,control,d){
   handJournal.add('measurement',{measurement,control},{episode:activeEpisode,control_epoch:d.control_epoch,
     clock_offset_s:clockOffset,clock_rtt_ms:bestRtt,recording_mode:'dual'});
 }
-setInterval(()=>{if(handJournal)handJournal.flush().catch(e=>info('人手日志写入失败：'+e.message));},150);
+
 function stopCamera(message) {
   worker?.terminate(); worker = null;
   stream?.getTracks().forEach(t=>t.stop()); stream = null; $('hand').srcObject = null;
@@ -311,6 +310,12 @@ try {
   config=await api('config');
   config.gesture=stationGestureParameters(config.gesture);
   configureControls(config.gesture,config.transport); hands=new DualHands(config.labels);
+  setInterval(()=>{if(handJournal)handJournal.flush().catch(e=>info('人手日志写入失败：'+e.message));},
+    config.transport.journal_flush_ms);
+  setInterval(()=>{
+    const side=$('view').value;
+    if(status?.cameras?.[side]?.ready)$('scene').src='/api/camera/'+side+'?t='+Date.now();
+  },config.transport.scene_interval_ms);
   $('motion-speed').replaceChildren();
   for(const preset of config.presets) {
     const gain=config.gesture.motion_gain*preset.scale;

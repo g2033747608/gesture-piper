@@ -28,6 +28,19 @@ def example():
 
 
 class Profiles(unittest.TestCase):
+    def test_same_single_and_dual_parameters_before_hardware_overrides(self):
+        template=read(ROOT/'config/control.json')
+        single=ROOT.parent/'config/control.json'
+        if (ROOT.parent/'collection/service.py').exists():
+            self.assertEqual(template,read(single))
+        for mode in ('mock','live'):
+            for _,profile in build(example(),mode).values():
+                for section in ('gesture','transport','gripper','joints','stop','recording','mock'):
+                    self.assertEqual(profile[section],template[section],section)
+                self.assertEqual(profile['motion'],template['motion'])
+                self.assertFalse(profile['startup']['auto_initialize'])
+
+
     def test_measured_closed_jaws_can_return_to_open_home(self):
         pair=object.__new__(Pair)
         pair.mode='live'

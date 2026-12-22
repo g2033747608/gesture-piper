@@ -86,8 +86,6 @@ def build(manifest, mode):
         if mode == 'mock':
             axes = vector(arms[side].get('axis_map'), 3)
             doc['motion']['axis_map'] = axes
-            for key in ('speed_m_s', 'max_step_m'):
-                doc['mock'][key] = doc['motion'][key]
         elif mode == 'read-only':
             configure_devices(side, arms[side], station, doc)
             if arms[side].get('home_deg') is not None:

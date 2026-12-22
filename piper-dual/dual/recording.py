@@ -35,6 +35,7 @@ class Demonstrations:
             self.start_poses[side]=StartPose(safety['start_tolerance'],safety)
         self.run=run
         self.profiles=profiles
+        self.batch_max=profiles['left'][1]['transport']['journal_batch_max']
 
     def frame(self, name, index, stamp, image):
         with self.lock:
@@ -128,7 +129,7 @@ class Demonstrations:
             self.require_owner(owner,body.get('client_id'))
             if self.ep.saving:raise ValueError('示范正在保存')
             rows=body['rows']
-            if not isinstance(rows,list) or not 1<=len(rows)<=16:raise ValueError('无效日志批次')
+            if not isinstance(rows,list) or not 1<=len(rows)<=self.batch_max:raise ValueError('无效日志批次')
             for row in rows:
                 seq=row['sequence']
                 if seq<=self.ack:continue

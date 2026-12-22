@@ -8,7 +8,8 @@ from .profile import SIDES
 
 def application(pair, manifest):
     app = Flask(__name__, static_folder=None)
-    app.config['MAX_CONTENT_LENGTH'] = 32*1024*1024
+    transport = pair.limits['transport']
+    app.config['MAX_CONTENT_LENGTH'] = transport['http_max_bytes']
     nonce = secrets.token_urlsafe(24)
 
     @app.before_request
@@ -61,7 +62,7 @@ def application(pair, manifest):
         if not isinstance(body,dict):
             abort(400)
         owner = request.headers.get('X-Piper-Client','')
-        if not 1 <= len(owner) <= 96:
+        if not 1 <= len(owner) <= transport['client_id_max_chars']:
             abort(400)
         try:
             if op=='hand':
