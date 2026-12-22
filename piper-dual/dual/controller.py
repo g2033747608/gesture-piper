@@ -29,7 +29,9 @@ class Pair:
         self.token = self.home = self.owner = self.trip = None
         self.busy = self.stopping = False
         self.pending_home = None
+        self.release_held = False
         self.homed = set()
+        self.has_armed = False
         self.targets = {s: ([0.]*6 if mode=='mock' else profiles[s][1]['startup']['target_joint_deg']) for s in SIDES}
         self.tolerance = {s: profiles[s][1]['startup']['ready_tolerance_deg'] for s in SIDES}
         self.jaws = {s: profiles[s][1]['gripper'] for s in SIDES}
@@ -80,7 +82,9 @@ class Pair:
                              arm_healthy=(device.get('arm_valid',fb.get('valid')) and not device.get('arm_fault',fb.get('fault'))
                                           and device.get('firmware_matches',True)),
                              xyz_m=fb.get('xyz_m'), joint_rad=fb.get('joint_rad'),
-                             width_m=fb.get('width_m'))
+                             width_m=fb.get('width_m'),
+                             gripper_effort_raw=device.get('gripper_effort_raw'),
+                             gripper_control_state=device.get('gripper_control_state'))
             if kind == 'bridge_offline':
                 state.update(phase='offline', teleop_ready=False, detail=state.get('detail') or '控制进程断开')
             if kind == 'startup_complete' or (kind == 'result' and event['op']=='initialize') or kind=='bridge_offline':
@@ -97,6 +101,9 @@ class Pair:
                     'command_sequence','source_sequence','dispatch_reason','target','regulation','stop') if k in event}
             if event.get('feedback'):
                 row['feedback'] = {k:event['feedback'].get(k) for k in ('xyz_m','joint_rad','width_m','enabled','fault')}
+                device=event['feedback'].get('device',{})
+                for key in ('gripper_effort_raw','gripper_control_state','gripper_hold_target_m'):
+                    if key in device:row['feedback'][key]=device[key]
             if event.get('runtime'):
                 row['phase'] = event['runtime']['phase']
             self.logs[side].write(json.dumps(row, ensure_ascii=False)+'\n')
@@ -114,7 +121,8 @@ class Pair:
 
     def ready_to_arm(self):
         return (self.homed == set(SIDES) and
-                all(self.at_home(s) and self.states[s].get('teleop_ready') for s in SIDES))
+                all(self.healthy_arm(self.states[s]) and self.states[s].get('teleop_ready') for s in SIDES)
+                and (self.has_armed or all(self.at_home(s) for s in SIDES)))
 
     def home_input_errors(self, sides):
         issues = []
@@ -152,7 +160,7 @@ class Pair:
                     return
                 self.home = following
                 try:
-                    self.bridges[following].initialize()
+                    self.bridges[following].initialize(release_held=self.release_held)
                 except OSError as exc:
                     self.trip = str(exc)
                 return
@@ -161,6 +169,7 @@ class Pair:
                 self.last_reason = '另一侧反馈异常，已中止回初态'
         else:
             self.homed.clear()
+            self.has_armed=False
             self.last_reason = event.get('reason') or self.last_reason or '回初态未完成'
         self.home = self.owner = None
 
@@ -230,7 +239,9 @@ class Pair:
             epoch = self.epoch
             self.token = self.owner = self.trip = self.pending_home = None
             self.last_xy_capture.clear()
-            self.homed.clear()
+            if self.home:
+                self.homed.clear()
+                self.has_armed=False
             self.busy = False
             self.stopping = True
             self.last_reason = reason
@@ -240,6 +251,8 @@ class Pair:
             if self.epoch == epoch:
                 self.stopping = False
                 if errors:
+                    self.homed.clear()
+                    self.has_armed=False
                     self.last_reason += '；保持未确认：'+' / '.join(errors)
         return errors
 
@@ -251,7 +264,7 @@ class Pair:
         if type(generation) is not int or generation != self.epoch:
             raise ValueError('控制状态已改变，请根据当前状态重新操作')
 
-    def initialize(self, side, owner, generation):
+    def initialize(self, side, owner, generation, release_held=False):
         with self.lock:
             if self.recording.ep:raise ValueError('请先结束并保存示范，再回初态')
             self.require_generation(generation)
@@ -267,6 +280,8 @@ class Pair:
             self.epoch += 1
             self.since = self.last_contact = now()
             self.trip = None
+            self.has_armed=False
+            self.release_held=release_held is True
             if side == 'both':
                 self.homed.clear()
                 first, following = SIDES
@@ -274,7 +289,7 @@ class Pair:
                 self.homed.discard(side)
                 first, following = side, None
             self.last_reason = ''
-            self.bridges[first].initialize()
+            self.bridges[first].initialize(release_held=self.release_held)
             self.home, self.pending_home, self.owner = first, following, owner
 
     def heartbeat(self, owner):
@@ -294,7 +309,6 @@ class Pair:
                 self.require_generation(body.get('generation'))
                 if self.token or not self.ready_to_arm():
                     raise ValueError('请先回到双臂任务初态并确认到位')
-                self.homed.clear()
                 self.since = now()
                 self.sequence = 0
                 self.last_xy_capture.clear()
@@ -346,7 +360,9 @@ class Pair:
                 raise ValueError('本次操作已停止')
             if not errors and not self.trip:
                 self.busy = False
-                if op=='arm':return dict(token=token)
+                if op=='arm':
+                    self.has_armed=True
+                    return dict(token=token)
                 self.last_xy_capture = {side:message['capture_s'] for side,message in messages.items()
                                         if message['mode']=='XY_HOLD'}
                 return dict(accepted=True,deferred_xy_sides=deferred)

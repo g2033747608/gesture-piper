@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 python_bin="${PIPER_PYTHON:-}"
 if [[ -z "$python_bin" ]]; then
-  for candidate in "$PWD/.venv/bin/python" /home/agilex/piper/.venv/bin/python python3; do
+  for candidate in "$PWD/.venv/bin/python" "$PWD/../.venv/bin/python" /home/agilex/piper/.venv/bin/python python3; do
     if command -v "$candidate" >/dev/null; then python_bin="$candidate"; break; fi
   done
 fi
@@ -24,8 +24,8 @@ sys.exit(0 if isinstance(info.get("generation"), int) and "selected" in info and
     exec "$python_bin" -B -u -m dual.auto_home --url "$url"
   fi
   if [[ "$task" == single ]]; then
-    exec "$python_bin" -B -u -m dual.shared --first single --auto-single --single-root "${PIPER_SINGLE_ROOT:-$HOME/piper}"
+    exec "$python_bin" -B -u -m dual.shared --first single --auto-single
   fi
-  exec "$python_bin" -B -u -m dual.shared --first dual --auto-dual --single-root "${PIPER_SINGLE_ROOT:-$HOME/piper}"
+  exec "$python_bin" -B -u -m dual.shared --first dual --auto-dual
 fi
 exec "$python_bin" -B -u -m dual "$@"

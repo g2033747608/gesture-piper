@@ -135,8 +135,14 @@ class StreamTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.tick(10.12)
 
     def test_grip_lift_transfer_lower_and_release(self):
-        self.fb['width_m'] = .0463
-        self.fb['device']['gripper_effort_raw'] = 130
+        self.grip_lift_transfer_lower_and_release(.0463,130)
+
+    def test_same_sequence_needs_no_extra_confirmation_at_50_9_mm(self):
+        self.grip_lift_transfer_lower_and_release(.0509,310)
+
+    def grip_lift_transfer_lower_and_release(self,width,effort):
+        self.fb['width_m'] = width
+        self.fb['device']['gripper_effort_raw'] = effort
         self.g.arm(self.fb,10.,'test')
         z = self.g.xyz[2]
         t = 10.
@@ -178,7 +184,7 @@ class StreamTests(unittest.TestCase):
         for _ in range(10):
             out=frame('Z_OPEN',[0,0,.003])
             self.assertEqual(out['xyz_m'][2],landed_z)
-        self.assertGreater(out['width_m'],.0463)
+        self.assertGreater(out['width_m'],width)
 
     def test_periodic_output_does_not_renew_input_deadline(self):
         self.receive(10.04,[.003,0,0],capture=10.)

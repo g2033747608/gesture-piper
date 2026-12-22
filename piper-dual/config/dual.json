@@ -48,10 +48,6 @@
       "tool_drop_below_flange_m": 0.082061,
       "table_clearance_m": 0.02,
       "hand_label": "right",
-      "gripper_approach": {
-        "max_width_m": 0.054,
-        "effort_raw": 400
-      },
       "camera_id": "usb-Sonix_Technology_Co.__Ltd._Dabai_DC1_CC1N16201AD-video-index0",
       "workspace_mode": "table_floor_only"
     }

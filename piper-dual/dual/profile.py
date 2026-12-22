@@ -71,8 +71,6 @@ def configure_arm(side, arm, station, doc):
     doc['startup'].update(target_joint_deg=home, target_source='config/dual.json/' + side)
     doc['motion']['axis_map'] = axes
     doc['workspace'].update(workspace)
-    if 'gripper_approach' in arm:
-        doc['gripper']['gripper_policy']['approach'] = arm['gripper_approach']
 
 
 def build(manifest, mode):
@@ -84,6 +82,7 @@ def build(manifest, mode):
         station = read(ROOT / 'config/station.json')
         doc = read(ROOT / 'config/control.json')
         doc['startup']['auto_initialize'] = False
+        doc['startup'].pop('home_gripper_width_m',None)
         if mode == 'mock':
             axes = vector(arms[side].get('axis_map'), 3)
             doc['motion']['axis_map'] = axes

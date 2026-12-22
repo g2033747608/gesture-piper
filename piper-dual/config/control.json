@@ -81,15 +81,15 @@
   "gripper": {
     "gripper_motion_enabled": true,
     "gripper_speed_m_s": 0.006,
-    "gripper_min_m": 0.0,
+    "gripper_min_m": 0.030,
     "gripper_max_m": 0.1,
     "gripper_command_max_m": 0.08,
     "gripper_sdk_units_per_m": 1000000,
-    "gripper_effort_raw": 300,
+    "gripper_effort_raw": 400,
     "fixed_gripper_tolerance_m": 0.0005,
     "gripper_policy": {
       "object_width_m": 0.04,
-      "object_tolerance_m": 0.039,
+      "object_tolerance_m": 0.004,
       "object_upper_tolerance_m": 0.007,
       "release_confirm_s": 0.5,
       "contact_effort_raw": 100,
@@ -97,7 +97,7 @@
       "contact_still_m": 0.0003,
       "contact_gap_m": 0.0005,
       "max_target_lead_m": 0.002,
-      "close_timeout_s": 20.0,
+      "close_timeout_s": 12.0,
       "enable_timeout_s": 1.0
     }
   },
@@ -443,13 +443,14 @@
   },
   "startup": {
     "auto_initialize": true,
+    "home_gripper_width_m": 0.08,
     "target_joint_deg": [
-      0.77,
-      50.0,
-      -30.0,
-      0.487,
-      25.357,
-      -14.598
+      16.774,
+      86.219,
+      -49.498,
+      0.992,
+      35.325,
+      -3.439
     ],
     "step_deg": 2,
     "sdk_speed_percent": 4,
@@ -478,7 +479,7 @@
       "speed_confirm_s": 0.05,
       "speed_feedback_max_age_s": 0.15
     },
-    "target_source": "docs/initialization_evidence.json",
+    "target_source": ".local/checks/initial-pose/20261126-170514/captured_pose.json",
     "note": "Shared startup/return to the saved six-joint target from measured angles. Operator confirms the entire path is clear; joint interpolation is not obstacle/self-collision planning. A small outside-limit starting readback may move inward to the joint boundary only. No gripper, disable or fault-reset commands.",
     "start_limit_tolerance_deg": 3.0
   }

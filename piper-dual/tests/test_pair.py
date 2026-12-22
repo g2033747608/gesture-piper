@@ -65,7 +65,8 @@ class Profiles(unittest.TestCase):
         cfg['home_gripper_width_m'] = .08
         for _,doc in build(cfg,'live').values():
             self.assertEqual(doc['startup']['home_gripper_width_m'],.08)
-            self.assertEqual(doc['gripper']['gripper_min_m'],.035)
+            self.assertEqual(doc['gripper']['gripper_min_m'],.030)
+            self.assertEqual(doc['gripper']['gripper_effort_raw'],400)
         cfg['home_gripper_width_m'] = .086
         with self.assertRaisesRegex(ValueError,'指令范围'):
             build(cfg,'live')
@@ -108,7 +109,7 @@ class Profiles(unittest.TestCase):
         robot.safety = normalize(read(ROOT/'config/control.json'))
         robot.arm = Mock()
         q = list(map(math.radians,robot.safety['startup']['target_joint_deg']))
-        for case in ('tracking','nearly closed','recovers','slow','79.5','79.4','unstable',
+        for case in ('tracking','nearly closed','recovers','slow','79.5','79.4','78.9','unstable',
                      'blocked opening','blocked closing','cached','latched','nonfinite'):
             with self.subTest(case=case):
                 t = 0.
@@ -135,7 +136,7 @@ class Profiles(unittest.TestCase):
                         width = target-.00006
                     elif case=='slow':
                         width = min(target, width+.000012)
-                    elif case in ('79.5','79.4'):
+                    elif case in ('79.5','79.4','78.9'):
                         width = min(target,float(case)/1000)
                     elif case=='unstable':
                         width = (target+(.00025 if int(t*10)%2 else -.00025)) if target==.08 else target
@@ -144,15 +145,15 @@ class Profiles(unittest.TestCase):
                 def command(raw,effort,enable,zero):
                     nonlocal target
                     writes.append(t)
-                    self.assertEqual(effort,robot.safety['gripper_effort_raw'])
+                    self.assertEqual(effort,300)
                     target = raw/1e6
                 robot.read = feedback
                 robot.arm.GripperCtrl.side_effect = command
                 with patch('collection.piper_robot.now',side_effect=lambda:t), patch('collection.piper_robot.time.sleep',side_effect=sleep):
-                    if case in ('tracking','nearly closed','recovers','slow','79.5'):
+                    if case in ('tracking','nearly closed','recovers','slow','79.5','79.4'):
                         fb = robot.align_home_gripper(.08,lambda:True)
                         self.assertEqual(target,.08)
-                        self.assertLessEqual(abs(round(fb['width_m']*1e6)-80000),500)
+                        self.assertLessEqual(abs(round(fb['width_m']*1e6)-80000),1000)
                         if case=='recovers':
                             self.assertFalse(any(.60 < tick < 2.0 for tick in writes))
                         if case=='slow':
@@ -161,7 +162,7 @@ class Profiles(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError,'过期'):
                             robot.align_home_gripper(.08,lambda:True)
                         self.assertLessEqual(writes[-1],.08)
-                    elif case in ('blocked opening','blocked closing','79.4','unstable'):
+                    elif case in ('blocked opening','blocked closing','78.9','unstable'):
                         with self.assertRaisesRegex(TimeoutError,r'6 秒未确认到位.*mm.*80 mm'):
                             robot.align_home_gripper(.08,lambda:True)
                         if case.startswith('blocked'):
@@ -173,7 +174,7 @@ class Profiles(unittest.TestCase):
                             self.assertEqual(target,.08)
                             self.assertGreaterEqual(t-writes[-1],6.)
                     else:
-                        msg = '保持已夹物体' if case=='latched' else '力矩反馈无效'
+                        msg = '保持夹持' if case=='latched' else '力矩反馈无效'
                         with self.assertRaisesRegex(ValueError,msg):
                             robot.align_home_gripper(.08,lambda:True)
                         self.assertEqual(writes,[])
@@ -288,6 +289,11 @@ class IntegratedPair(unittest.TestCase):
         self.assertEqual(self.post('pause').status_code,200)
         self.assertEqual(self.post('arm',{'generation':old_generation}).status_code,409)
         self.assertEqual(self.post('control',self.inputs(.002,-.002)).status_code,409)
+        self.wait(lambda:self.pair.status()['task_ready'])
+        resumed=self.post('arm',{'generation':self.pair.status()['generation']})
+        self.assertEqual(resumed.status_code,200,resumed.get_json())
+        self.assertNotEqual(resumed.get_json()['token'],self.token)
+        self.assertEqual(self.post('control',self.inputs(.002,-.002)).status_code,409)
         rows = [json.loads(x) for x in (Path(self.tmp.name)/'right/events.jsonl').read_text().splitlines()]
         self.assertTrue(any(e['kind']=='command' and e['mode']=='XY_HOLD' for e in rows))
 
@@ -364,7 +370,7 @@ class HomeCoordinator(unittest.TestCase):
                         bridge.initialize.assert_not_called()
                     pair.states['right'].update(width_m=.06,ctrl_mode=0)
                 pair.initialize('right','browser',0)
-                mocks['right'].initialize.assert_called_once_with()
+                mocks['right'].initialize.assert_called_once_with(release_held=False)
                 mocks['left'].initialize.assert_not_called()
                 with self.assertRaises(ValueError):
                     pair.initialize('left','browser',pair.epoch)
@@ -412,9 +418,10 @@ class SequentialHomeTests(unittest.TestCase):
                 pair.initialize('both','test',pair.epoch)
                 sample('left','startup_complete',False)
                 bridges['right'].initialize.assert_not_called()
-                pair.initialize('both','test',pair.epoch)
+                pair.initialize('both','test',pair.epoch,release_held=True)
+                bridges['left'].initialize.assert_called_with(release_held=True)
                 sample('left','startup_complete')
-                bridges['right'].initialize.assert_called_once()
+                bridges['right'].initialize.assert_called_once_with(release_held=True)
                 self.assertFalse(pair.ready_to_arm())
                 sample('right','startup_complete')
                 self.assertTrue(pair.ready_to_arm())

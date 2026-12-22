@@ -1,14 +1,14 @@
 import {SingleInteractionState} from './single-interaction-state.js';
+import {isXyGesture,isUncertainGesture} from './gesture-modes.js';
 
 export const sides = ['left', 'right'];
-export const DUAL_XY_TUNING = Object.freeze({xy_smoothing_ms:150,xy_gain_multiplier:4});
 const XY_DROPOUT_MAX_MS=70;
 export class DualHands {
   constructor(labels) {
     this.engines = {};
     this.xyDeferrals = {};
     for (const side of sides) {
-      const engine = new SingleInteractionState(DUAL_XY_TUNING);
+      const engine = new SingleInteractionState();
       engine.preference = labels[side];
       this.engines[side] = engine;
     }
@@ -45,12 +45,12 @@ export class DualHands {
         const previousExpiry=this.xyDeferrals[side];
         if(previousExpiry!==undefined){
           delete this.xyDeferrals[side];
-          if(continuous&&time<previousExpiry&&hand.gesture==='ILoveYou'&&hand.gesture_score>=p.motion_score_min){
+          if(continuous&&time<previousExpiry&&isXyGesture(hand,p)){
             engine.anchor=[...wrist];
             engine.xyMotionSample=null;
           }else engine.interrupt('unknown_gesture');
         }else if(continuous&&engine.mode==='XY_HOLD'&&!engine.manualPaused&&
-            (hand.gesture==='None'||hand.gesture==='Unknown'||hand.gesture==='ILoveYou'&&hand.gesture_score<p.motion_score_min)){
+            isUncertainGesture(hand,p)){
           const expiresAt=Math.min(time+XY_DROPOUT_MAX_MS,engine.lastCapture+p.maximum_age_ms);
           if(expiresAt>time){
             this.xyDeferrals[side]=expiresAt;

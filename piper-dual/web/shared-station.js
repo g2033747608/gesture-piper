@@ -33,7 +33,7 @@ async function boot() {
     if(!response.ok) throw Error('工作站状态读取失败');
     topology=(await response.json()).arms?'dual':'single';
   }
-  if (topology==='dual') await import('./dual-app.js');
-  else await import('./app.js?v=20261124-joint-home');
+  if (topology==='dual') await import('./dual-app.js?v=20261222-single-sync');
+  else await import('./app.js?v=20261216-daily-demos');
 }
 boot().catch(error=>{notice.textContent=error.message;});

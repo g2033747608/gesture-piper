@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {configureControls} from '../web/control-config.js';
+import {poseResult} from './fixtures/hand-shapes.mjs';
+import {handGestureText} from '../web/gesture-modes.js';
 import {handMeasurement} from '../web/hand-measurement.js';
 import {DualHands, sides} from '../web/dual-input.js';
 
@@ -19,7 +21,7 @@ function bench() {
   const scope={
     client:'hand-loss-test',epoch:4,token:null,sending:false,sequence:0,clockOffset:0,
     config,hands:new DualHands({left:'left',right:'right'}),sides,latest:{},
-    handMeasurement,performance:{now:()=>time+2},Date:{now:()=>time+2},
+    handMeasurement,handGestureText,ROCK_TEXT:{},performance:{now:()=>time+2},Date:{now:()=>time+2},
     $:()=>({value:.8}),handsUI:{left:{},right:{}},modes:{},
     align:()=>{},refreshButtons:()=>{},recordedMeasurement:structuredClone,
     handJournal:null,recordFrozen:false,logMeasurement:()=>{},
@@ -32,11 +34,9 @@ function bench() {
     const result={landmarks:[],worldLandmarks:[],handedness:[],gestures:[]};
     [left,right].forEach((gesture,i)=>{
       if(!gesture)return;
-      const points=Array.from({length:21},()=>({x:x[i],y:.5,z:0}));
-      points[5].x-=.05;points[17].x+=.05;
-      result.landmarks.push(points);
-      result.handedness.push([{categoryName:sides[i],score:.99}]);
-      result.gestures.push([{categoryName:gesture,score:.99}]);
+      const shape={Open_Palm:'palm',Closed_Fist:'fist',ILoveYou:'ILoveYou'}[gesture];
+      const detected=poseResult(shape,{dx:x[i]-.28,labels:[sides[i]]});
+      for(const key of Object.keys(result))result[key].push(detected[key][0]);
     });
     await scope.onFrame({result,frameId:++id,control_epoch:scope.epoch,
       capturedAt:time,capturedEpochMs:time,width:640,height:480,...overrides});

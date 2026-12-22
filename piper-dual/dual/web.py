@@ -91,7 +91,8 @@ def application(pair, manifest):
                 if errors:
                     raise ValueError('双臂保持未完全确认：'+' / '.join(errors))
             elif op == 'home':
-                pair.initialize(body.get('side'), owner, body.get('generation'))
+                pair.initialize(body.get('side'), owner, body.get('generation'),
+                                release_held=body.get('release_held') is True)
             elif op == 'heartbeat':
                 pair.heartbeat(owner)
             else:

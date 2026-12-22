@@ -1,11 +1,14 @@
 """Engineering demonstrations using the original single-arm Episode writer."""
+import logging
 import threading
+import time
 from pathlib import Path
 
 from collection.recorder import Episode
 from collection.timeline import ROOT, now, read, write
 from collection.recording_gate import StartPose
 from collection.settings import normalize
+from .demonstration_archive import DualDemonstrations
 
 
 class Demonstrations:
@@ -18,6 +21,9 @@ class Demonstrations:
         self.enabled=bool(cfg.get('enabled')) or mode=='mock'
         base=Path(cfg.get('root',str(ROOT/'demonstration'))) if mode!='mock' else run/'demonstration'
         self.root=base/'dual'/run.name
+        self.archive=(DualDemonstrations(base/'dual',Path.home()/'.local/share/Trash')
+                      if self.enabled and mode=='live' else None)
+        self.can_offsets={}
         self.ep=None
         self.owner=None
         self.ack=0
@@ -83,7 +89,8 @@ class Demonstrations:
                 recording_ready=dict(ready=ready,checks=checks),
                 episode=self.ep.id if self.ep else None,
                 phase=('cutoff' if self.ep.end is not None else 'recording') if self.ep else 'idle',
-                recording_directory=str(self.ep.folder if self.ep else self.root),
+                recording_directory=str(self.ep.folder if self.ep else (
+                    self.archive.daily_folder() if self.archive else self.root)),
                 recording_counts=dict(self.ep.counts) if self.ep else {})
 
     def require_owner(self, owner, episode):
@@ -98,10 +105,13 @@ class Demonstrations:
             if body.get('bound') is not True or not body.get('hand_camera'):
                 raise ValueError('请先开启人手摄像头并完成双手绑定')
             self.root.mkdir(parents=True,exist_ok=True)
-            write(self.root/'session.json',dict(mode=self.mode,engineering=True,task_id='dual_pick',
-                station=self.station,profiles={s:str(self.run/s) for s in self.profiles},
-                device_log={s:str(self.run/s/'device/can.jsonl') for s in self.profiles},
-                clock=dict(host_monotonic_s=now()),arm_order=list(self.profiles)))
+            if not (self.root/'session.json').exists():
+                write(self.root/'session.json',dict(session_id=self.run.name,mode=self.mode,engineering=True,task_id='dual_pick',
+                    station=self.station,profiles={s:str(self.run/s) for s in self.profiles},
+                    device_log={s:str(self.run/s/'device/can.jsonl') for s in self.profiles},
+                    clock=dict(host_epoch_s=time.time(),host_monotonic_s=now()),arm_order=list(self.profiles)))
+            if self.archive:
+                self.can_offsets={s:(self.run/s/'device/can.jsonl').stat().st_size for s in self.profiles}
             initial=dict(actual=dict(arms=self.feedback),hand_camera=body['hand_camera'],
                 hand_parameters=body.get('hand_parameters'),clock_sync=body.get('clock_sync'),
                 object_placement=body.get('placement',''),engineering=True)
@@ -154,6 +164,11 @@ class Demonstrations:
             ep.saving=True
         try:
             result=ep.finish(boundary,body.get('hand_video'),body.get('allow_incomplete') is True)
+            if self.archive:
+                try:
+                    result=self.archive.save(ep.folder,result,self.can_offsets)
+                except OSError as exc:
+                    raise ValueError('示范归档失败，可重试保存：'+str(exc)) from exc
             with self.lock:self.ep=None;self.owner=None
             return result
         finally:ep.saving=False
@@ -163,3 +178,8 @@ class Demonstrations:
             if self.ep:
                 if self.ep.end is None:self.ep.stop('abandoned','service_shutdown',dict(arms=self.feedback))
                 for f in self.ep.files.values():f.close()
+                if self.archive and self.ep.outcome in ('failure','abandoned'):
+                    try:
+                        self.archive.discard(self.ep.folder)
+                    except (OSError,ValueError):
+                        logging.exception('示范未移入回收站，保留在 %s',self.ep.folder)

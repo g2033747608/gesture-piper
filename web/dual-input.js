@@ -2,14 +2,13 @@ import {SingleInteractionState} from './single-interaction-state.js';
 import {isXyGesture,isUncertainGesture} from './gesture-modes.js';
 
 export const sides = ['left', 'right'];
-export const DUAL_XY_TUNING = Object.freeze({xy_smoothing_ms:150,xy_gain_multiplier:4});
 const XY_DROPOUT_MAX_MS=70;
 export class DualHands {
   constructor(labels) {
     this.engines = {};
     this.xyDeferrals = {};
     for (const side of sides) {
-      const engine = new SingleInteractionState(DUAL_XY_TUNING);
+      const engine = new SingleInteractionState();
       engine.preference = labels[side];
       this.engines[side] = engine;
     }

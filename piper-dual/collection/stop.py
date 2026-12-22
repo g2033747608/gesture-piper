@@ -10,7 +10,7 @@ def feedback_rejection(fb, tick, safety):
         return ('motor_disabled' if not fb.get('motor_enabled',False) else 'control_mode_not_ready'),False
     return None,False
 
-def request_stop(robot, safety, reason, hard=False, clock=now):
+def request_stop(robot, safety, reason, hard=False, clock=now, *, damped_fallback=True):
     result=dict(action='stop_unconfirmed',reason=reason,requested_s=clock())
     fb=None
     try:
@@ -30,7 +30,8 @@ def request_stop(robot, safety, reason, hard=False, clock=now):
             result['gripper_hold_error']=fb['hold_gripper_error']
     except Exception as exc:
         result['hold_error']=str(exc)
-        try:
-            robot.stop(fb,safety);result['action']='damped_stop_requested'
-        except Exception as fallback:result['stop_error']=str(fallback)
+        if damped_fallback:
+            try:
+                robot.stop(fb,safety);result['action']='damped_stop_requested'
+            except Exception as fallback:result['stop_error']=str(fallback)
     return result,fb

@@ -13,7 +13,7 @@
     <div class="panel-heading"><h2 id="scene-title">场景预览</h2><label for="view">相机 <select id="view"></select></label></div>
     <figure><div class="preview scene-preview"><img id="scene" alt="机械臂场景摄像头画面"></div><figcaption>机械臂端摄像头</figcaption></figure>
     <div class="start-pose-area"><h3>正式采集起点</h3>
-      <div class="buttons"><button disabled id="home">回初态（会运动）</button><button disabled id="teach" hidden>记录任务起点</button><button disabled id="check">检查起点</button></div>
+      <div class="buttons"><button disabled id="home">回初态并张爪（会运动）</button><button disabled id="teach" hidden>记录任务起点</button><button disabled id="check">检查起点</button></div>
       <output id="pose"></output>
     </div>
   </section>
@@ -33,6 +33,7 @@
     <output id="trial-limits" class="muted"></output>
     <div class="dispatch-area"><h3>指令与暂停</h3><output id="dispatch">尚未下发</output>
       <output id="pause-reason"></output><output id="stop-state" role="status">尚未请求停止</output>
+      <button type="button" id="takeover" hidden>在此页接管控制</button>
       <p id="notice" role="status"></p>
     </div>
     <div class="dispatch-area" aria-label="控制传输状态">
@@ -57,7 +58,7 @@
       <div class="panel-heading"><h2 id="record-title">示范录制</h2><output id="phase"></output></div>
       <label class="note-field" for="note">物体摆放 / 结束原因<input id="note" autocomplete="off"></label>
       <div class="buttons record-actions"><button disabled id="start">开始录制</button><button disabled id="success">标记成功</button><button disabled id="failure">标记失败</button><button disabled id="abandoned">放弃本条</button></div>
-      <div class="buttons save-actions"><button disabled id="save">保存本条</button><button disabled id="partial">保留不完整记录</button></div>
+      <div class="buttons save-actions"><button disabled id="save">保存本条</button><button disabled id="partial">处理不完整记录</button></div>
       <output id="journal"></output><button disabled id="exit">退出采集</button>
     </section>
   </aside>

@@ -60,15 +60,24 @@ class GripperTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'过期'):
             for _ in range(10):self.tick(.04,130,fresh=False)
 
-    def test_obstruction_outside_object_window_requests_stop(self):
-        with self.assertRaisesRegex(ValueError,'尺寸之外'):self.close_against(.055)
-        self.assertNotEqual(self.g.state,'contact_hold')
+    def test_stable_contact_outside_old_size_window_automatically_holds(self):
+        self.close_against(.0509,310)
+        self.assertEqual(self.g.state,'contact_hold')
+        self.assertTrue(self.g.fields()['gripper_hold'])
+        self.assertGreaterEqual(self.g.width,.0509-self.s['gripper_policy']['max_target_lead_m'])
+        self.assertLessEqual(self.g.width,.0509-self.s['gripper_policy']['contact_gap_m'])
+
+    def test_open_jaw_without_resistance_does_not_latch_at_old_failure_width(self):
+        self.close_against(.0509,0)
+        self.assertEqual(self.g.state,'closing')
+        self.assertFalse(self.g.fields()['gripper_hold'])
 
     def test_empty_jaw_reaches_minimum_without_false_contact(self):
-        self.fb['width_m']=.036;self.g.arm(self.fb,self.t)
+        minimum = self.s['gripper_min_m']
+        self.fb['width_m']=minimum+.001;self.g.arm(self.fb,self.t)
         self.g.select('Z_CLOSE',self.fb,self.t)
         for _ in range(30):self.tick(self.g.width)
-        self.assertEqual(self.g.state,'empty_limit');self.assertEqual(self.g.width,.035)
+        self.assertEqual(self.g.state,'empty_limit');self.assertEqual(self.g.width,minimum)
 
     def test_hold_rearm_and_xy_preserve_contact_until_explicit_open(self):
         self.close_against(.04);latched=self.g.width
@@ -102,9 +111,10 @@ class GripperTests(unittest.TestCase):
         self.assertEqual(self.tick(.0986),.0986)
 
     def test_closing_does_not_open_jaw_already_below_minimum(self):
-        self.fb['width_m']=.03;self.g.arm(self.fb,self.t)
+        below_minimum = self.s['gripper_min_m']-.005
+        self.fb['width_m']=below_minimum;self.g.arm(self.fb,self.t)
         self.g.select('Z_CLOSE',self.fb,self.t)
-        self.assertEqual(self.tick(.03),.03)
+        self.assertEqual(self.tick(below_minimum),below_minimum)
 
     def test_close_timeout_does_not_report_success(self):
         self.s['gripper_policy']['close_timeout_s']=.2
@@ -118,7 +128,7 @@ class GripperTests(unittest.TestCase):
         self.assertEqual(self.tick(),.06);self.assertFalse(self.g.fields()['gripper_write'])
 
     def test_invalid_contact_policy_rejected(self):
-        for key,value in [('object_width_m',.03),('contact_effort_raw',301),
+        for key,value in [('object_width_m',0),('contact_effort_raw',self.s['gripper_effort_raw']+1),
                           ('contact_confirm_s',13),('contact_gap_m',.003),('contact_still_m',True)]:
             s=copy.deepcopy(self.s);s['gripper_policy'][key]=value
             with self.subTest(key=key),self.assertRaises(ValueError):validate_gripper_policy(s)

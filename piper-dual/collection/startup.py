@@ -32,6 +32,10 @@ def validate_startup(p, safety):
         if isinstance(v,(int,float)) and not isinstance(v,bool) and (not math.isfinite(v) or v<=0):raise ValueError('初始化参数无效：'+k)
     if type(p['sdk_speed_percent']) is not int or not 1<=p['sdk_speed_percent']<=100:raise ValueError('SDK速度比例无效')
     if type(p['auto_initialize']) is not bool:raise ValueError('auto_initialize 必须为布尔值')
+    width=p.get('home_gripper_width_m')
+    if width is not None and (type(width) not in (int,float)
+            or not safety['gripper_min_m']<=width<=safety['gripper_command_max_m']):
+        raise ValueError('初态开度超出夹爪指令范围')
 
 def targets(base,p,safety):
     current=vector(base,6);goal=vector(p['target_joint_deg'],6);rows=[]

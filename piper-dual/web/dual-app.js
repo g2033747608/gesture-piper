@@ -1,14 +1,18 @@
 import {configureControls} from './control-config.js';
 import {handMeasurement} from './hand-measurement.js';
-import {DUAL_XY_TUNING, DualHands, sides} from './dual-input.js';
+import {stationGestureParameters} from './single-interaction-state.js';
+import {DualHands, sides} from './dual-input.js';
 import {MeasurementJournal} from './measurement-journal.js';
 import {HandVideo} from './hand-video.js';
-import {recordedMeasurement,recordedControl,GESTURE_IDS,GESTURE_SCHEMA,WRIST_FILTER,WristJournalFilter} from './demonstration-fields.js';
+import {recordedMeasurement,recordedControl,GESTURE_IDS,GESTURE_SCHEMA,SHAPE_IDS,SHAPE_SCHEMA,WRIST_FILTER,WristJournalFilter} from './demonstration-fields.js';
+import {isBindingPalm,handGestureText} from './gesture-modes.js';
+
+const ROCK_TEXT = {rock_candidate:'检测到 rock', rock_paused:'rock 已暂停', rock_reanchor:'已恢复'};
 
 const $ = id => document.getElementById(id);
 document.title = document.querySelector('h1').textContent = 'PiPER · 双臂抓放';
-$('home').textContent = '新任务回初态（会运动）';
-$('gesture-help').textContent = '先用左手校对，再双手张掌绑定。绑定后无需双手同时入镜即可启用遥操；未识别的一侧保持。双手离镜也保持当前位置，重新入镜后继续控制，无需回初态。握拳原地夹取，夹稳后升降，🤟 平移。持续张掌松开。';
+$('home').textContent = '双臂回初态并张爪（会运动）';
+$('gesture-help').textContent = '先用左手校对，再双手张掌绑定。绑定后无需双手同时入镜即可启用遥操；未识别的一侧保持。双手离镜也保持当前位置，重新入镜后继续控制，无需回初态。握拳原地夹取，夹稳后升降，🤟 平移。持续张掌松开。rock（🤘，拇指收起）让该侧暂停并保持，换任一手形恢复。';
 $('home').closest('section').querySelector('h3').textContent = '双臂任务起点';
 $('hand-select').closest('label').hidden = true;
 $('hand-select').closest('.motion-options').insertAdjacentHTML('afterbegin',
@@ -19,7 +23,7 @@ $('motion-displacement').hidden = true;
 $('start').closest('section').hidden = false;
 $('limits-source').textContent = '参数来源 · 双臂任务配置';
 $('dispatch').textContent = '等待双臂任务';
-$('trial-limits').textContent = '每轮先回左臂，再回右臂。两侧到位后可启用遥操。';
+$('trial-limits').textContent = '首次依次回左臂与右臂。正常暂停后可在当前位置重新启用遥操。';
 for (const side of ['left','right']) {
   const label=side==='left'?'左腕相机':'右腕相机';
   $('view').add(new Option(label,side));
@@ -109,12 +113,13 @@ async function poll() {
     const label = {mock:'模拟',live:'真机','read-only':'真机只读'}[next.mode];
     $('connection').textContent = label+' · '+(next.active?'双臂遥操中':'遥操关闭');
     $('startup-state').textContent = next.home ? names[next.home]+'正在回初态' :
-      next.active ? '双臂遥操中' : next.task_ready ? '双臂已回初态' :
+      next.active ? '双臂遥操中' : next.task_ready ? '双臂就绪，等待遥操' :
       next.mode==='read-only' ? '查看设备反馈 · 运动未启用' : '等待新任务回初态';
     $('feedback').textContent=sides.map(s=>names[s]+' · '+(next.arms[s].label || next.arms[s].phase)).join(' / ');
     $('actual-position').textContent=sides.map(s=>{
       const a=next.arms[s],xyz=a.xyz_m?.map(v=>Math.round(v*1000)).join(' / ') || '—';
-      return names[s]+' XYZ（mm） '+xyz+'　爪宽 '+(a.width_m==null?'—':(a.width_m*1000).toFixed(1));
+      const torque=Number.isFinite(a.gripper_effort_raw)?'　力矩 '+(a.gripper_effort_raw/1000).toFixed(3)+' N·m':'';
+      return names[s]+' XYZ（mm） '+xyz+'　爪宽 '+(a.width_m==null?'—':(a.width_m*1000).toFixed(1))+torque;
     }).join('\n');
     const jawTarget = Number.isFinite(next.home_gripper_width_m) ? '　爪宽 '+(next.home_gripper_width_m*1000).toFixed(1)+' mm' : '';
     $('target-position').textContent=sides.map(s=>names[s]+'初态（°） '+next.home_deg[s].map(v=>v.toFixed(2)).join(' / ')+jawTarget).join('\n');
@@ -137,8 +142,7 @@ async function poll() {
 function align(measurement) {
   if (!alignment) return;
   const seen = measurement.hands;
-  const h = seen.length===1 && seen[0].valid && seen[0].gesture==='Open_Palm' &&
-    seen[0].gesture_score >= config.gesture.binding_score_min ? seen[0] : null;
+  const h = seen.length===1 && seen[0].valid && isBindingPalm(seen[0],config.gesture) ? seen[0] : null;
   const t = measurement.capture_browser_monotonic_ms;
   if (!h) {alignment = {}; return;}
   if (alignment.label !== h.raw_label || t-alignment.last > config.gesture.frame_gap_ms)
@@ -150,7 +154,7 @@ function align(measurement) {
   }
 }
 async function onFrame(d) {
-  const m = handMeasurement(d.result,{...d,id:client+':'+d.frameId,epoch:d.control_epoch,receivedAt:performance.now()});
+  const m = handMeasurement(d.result,{...d,id:client+':'+d.frameId,epoch:d.control_epoch,receivedAt:performance.now(),recognizeShapes:true});
   const skip=d.control_epoch!==epoch?'epoch_changed':token&&sending?'control_busy':
     Date.now()-d.capturedEpochMs>config.gesture.maximum_age_ms?'stale_recognition':null;
   const original=recordedMeasurement(m);
@@ -166,7 +170,7 @@ async function onFrame(d) {
     const h = latest[s];
     handsUI[s].textContent = '控制手 · '+(!h.hand?.valid ? '未识别' :
       !h.calibrated ? '绑定 '+Math.round(h.bindingProgress*100)+'%' :
-      h.deferXyHold ? '等待手势确认' : modes[h.mode]);
+      h.deferXyHold ? '等待手势确认' : handGestureText(h.hand)+' · '+(ROCK_TEXT[h.reason]??modes[h.mode]));
   }
   refreshButtons();
   // Fresh recognition frames keep the session alive even with no visible hands.
@@ -247,9 +251,9 @@ async function action(run) {
 $('check').onclick=()=>info($('pose').textContent);
 $('home').onclick=()=>action(async()=>{
   const width = status?.home_gripper_width_m;
-  const jawNotice = Number.isFinite(width) ? '两侧夹爪将调至 '+Math.round(width*1000)+' 毫米，请确认夹爪已空。' : '';
+  const jawNotice = Number.isFinite(width) ? '请确认两侧木块已经放稳或夹爪为空。如仍保持夹持，会先原地张爪至 '+Math.round(width*1000)+' 毫米，再回初态。' : '';
   if (!confirm('开始新任务，依次返回左臂和右臂的初态。请确认两侧回程路径已清空。'+jawNotice)) return;
-  const expected = epoch; await api('home',{side:'both',generation:status.generation});
+  const expected = epoch; await api('home',{side:'both',generation:status.generation,release_held:true});
   if (expected!==epoch) {await api('pause',{});return;}
   owningHome=true; info('双臂正在依次回初态');
 });
@@ -270,8 +274,9 @@ async function recordAction(name){
     const video=new HandVideo(stream,(i,ext,blob)=>api('hand?episode='+activeEpisode+'&index='+i+'&ext='+ext,blob));
     const result=await api('start',{bound:calibrated&&sides.every(s=>hands.engines[s].boundLabel),
       hand_camera:stream.getVideoTracks()[0].getSettings(),placement:$('note').value,
-      clock_sync:{offset_s:clockOffset,rtt_ms:bestRtt},hand_parameters:{...config.gesture,...DUAL_XY_TUNING,
-        gesture_id_schema:GESTURE_SCHEMA,gesture_ids:GESTURE_IDS,wrist_filter:WRIST_FILTER,
+      clock_sync:{offset_s:clockOffset,rtt_ms:bestRtt},hand_parameters:{...config.gesture,
+        gesture_id_schema:GESTURE_SCHEMA,gesture_ids:GESTURE_IDS,shape_id_schema:SHAPE_SCHEMA,shape_ids:SHAPE_IDS,
+        gesture_strategy:'geometric-shape-rock-pause-v1',wrist_filter:WRIST_FILTER,
         motion_speed_scale:Number($('motion-speed').value),hand_labels:Object.fromEntries(sides.map(s=>[s,hands.engines[s].boundLabel]))}});
     activeEpisode=result.episode;recordStartedAt=performance.now();recordFrozen=false;handBoundary=null;
     for(const filter of Object.values(wristFilters))filter.sample=null;
@@ -283,13 +288,15 @@ async function recordAction(name){
     await api('mark',{episode:activeEpisode,outcome:name,reason:$('note').value});
     resetLocal();handBoundary=handJournal.freeze(Date.now());info('已截止，点击保存本条。');
   }else{
-    if(name==='partial'&&!confirm('将明确标记完整性问题，保留已有数据。继续？'))return;
+    if(name==='partial'&&!confirm('未通过完整性检查的真机示范会移到回收站，不会编号。继续？'))return;
     let boundary=handBoundary||handJournal.freeze(Date.now()),hand=null;
     try{boundary=await handJournal.flushBoundary(boundary);hand=await videoLog.finish();}
     catch(e){if(name!=='partial')throw e;boundary={...boundary,error:e.message};}
     const saved=await api('save',{episode:activeEpisode,boundary,hand_video:hand,allow_incomplete:name==='partial'});
     activeEpisode=null;handJournal=null;videoLog=null;recordFrozen=false;
-    info('已保存 '+saved.episode_id+(saved.complete?'':' · 不完整：'+saved.issues.join('；')));
+    if(saved.archive_status==='success')info('已保存成功示范 '+saved.demo_number+' · '+saved.recording_directory);
+    else if(saved.archive_status==='discarded')info('本条未进入成功示范目录，已移到回收站。');
+    else info('已保存 '+saved.episode_id+(saved.complete?'':' · 不完整：'+saved.issues.join('；')));
   }
   status=await api('status');
 }
@@ -301,11 +308,13 @@ document.addEventListener('visibilitychange',()=>{
 });
 addEventListener('pagehide',()=>{if (token || owningHome || working) void pause('离开页面');});
 try {
-  config=await api('config'); configureControls(config.gesture,config.transport); hands=new DualHands(config.labels);
+  config=await api('config');
+  config.gesture=stationGestureParameters(config.gesture);
+  configureControls(config.gesture,config.transport); hands=new DualHands(config.labels);
   $('motion-speed').replaceChildren();
   for(const preset of config.presets) {
-    const xyGain=config.gesture.motion_gain*preset.scale*DUAL_XY_TUNING.xy_gain_multiplier;
-    const o=new Option(preset.label+' · XY '+Math.round(xyGain*100)+'%',String(preset.scale)); $('motion-speed').add(o);
+    const gain=config.gesture.motion_gain*preset.scale;
+    const o=new Option(preset.label+' · '+Math.round(gain*100)+'%',String(preset.scale)); $('motion-speed').add(o);
   }
   $('motion-speed').value=String(config.gesture.speed_scale_default); $('camera').disabled=false; poll();
 } catch(e) {info(e.message);}

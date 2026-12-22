@@ -4,9 +4,9 @@ import threading
 import json
 from pathlib import Path
 from .timeline import now
+from .following import SpeedMonitor
 from .settings import settings, parameter
 from .motion_guard import usable, usable_arm, valid_gripper_width, trial_feedback, within
-from .gripper_control import contact_window
 from .sdk_contract import SDK_VERSION, SDK_INTERFACE, create_interface, check_transmit_results
 
 class MotionNotSent(ValueError):
@@ -140,7 +140,7 @@ class PiperRobot:
                         'firmware':firmware,'firmware_matches':firmware==self.firmware,
                         'err_code':driver.err_code,'arm_status':state_code,
                         'ctrl_mode':ctrl_mode,
-                        'teach_status':getattr(driver.teach_status,'value',driver.teach_status),
+                        'teach_status':getattr(getattr(driver,'teach_status',None),'value',getattr(driver,'teach_status',None)),
                         'mode_feed':getattr(driver.mode_feed,'value',driver.mode_feed),
                         'motion_status':getattr(driver.motion_status,'value',driver.motion_status),
                         'trajectory_num':driver.trajectory_num,
@@ -187,20 +187,10 @@ class PiperRobot:
             self._last_cartesian_pose=tuple(pose)
         jaw_write=s.get('gripper_motion_enabled',True) and target.get('gripper_write',True)
         if jaw_write:
-            measured = check()
-            width = target['width_m']
-            if not 0 <= width <= s['gripper_max_m']:
-                raise MotionNotSent('夹爪目标开度越界')
-            effort = s['gripper_effort_raw']
-            policy = s.get('gripper_policy', {})
-            approach = policy.get('approach')
-            measured_width = measured['width_m']
-            if (approach and not arm_motion and target.get('gripper_state') == 'closing'
-                    and contact_window(policy)[1] < measured_width <= approach['max_width_m']
-                    and measured_width - policy['max_target_lead_m'] <= width < measured_width):
-                effort = approach['effort_raw']
-            self.arm.GripperCtrl(round(width*s['gripper_sdk_units_per_m']),effort,1,0)
-            target['gripper_effort_raw'] = effort
+            check()
+            if not 0<=target['width_m']<=s['gripper_max_m']:raise MotionNotSent('夹爪目标开度越界')
+            self.arm.GripperCtrl(round(target['width_m']*s['gripper_sdk_units_per_m']),s['gripper_effort_raw'],1,0)
+            target['gripper_effort_raw']=s['gripper_effort_raw']
             self._gripper_hold_target_m=target['width_m'] if target.get('gripper_hold') else None
             self._gripper_control_state=target.get('gripper_state','controlled')
         return pose_changed or jaw_write
@@ -237,7 +227,8 @@ class PiperRobot:
             if now()-requested>self.safety['gripper_policy']['enable_timeout_s']:raise TimeoutError('未确认夹爪使能')
             time.sleep(parameter(self.safety,'transport')['mode_poll_s'])
 
-    def align_home_gripper(self, goal, may_continue, observe=lambda fb:None):
+    def align_home_gripper(self, goal, may_continue, observe=lambda fb:None, *,
+                           release_at_rest=False, before_send=lambda:None):
         s = self.safety
         if not s['gripper_min_m'] <= goal <= s['gripper_command_max_m']:
             raise ValueError('初态开度超出夹爪指令范围')
@@ -252,8 +243,14 @@ class PiperRobot:
         drift_raw = round(check['stable_drift_mm'] * units / 1000)
         lead = min(policy['max_target_lead_m'], check['tracking_error_mm'] / 1000)
         effort_limit = min(s['gripper_effort_raw'], check['effort_max_raw'])
+        startup = s['startup']
+        monitor = SpeedMonitor(startup['motion_speed_policy']) if release_at_rest else None
+        baseline = None
+        release_sent = False
         started = now()
         timeout = s['gripper_max_m'] / s['gripper_speed_m_s'] + check['settle_timeout_s']
+        if release_at_rest:
+            timeout += startup['preflight_s']
         while now() - started < timeout:
             fb = self.read()
             t = now()
@@ -265,18 +262,30 @@ class PiperRobot:
                 raise ValueError('夹爪对齐期间设备控制状态改变')
             if not may_continue():
                 raise InterruptedError('夹爪对齐已取消')
-            startup = s['startup']
-            if any(abs(math.degrees(q)-target)>startup['ready_tolerance_deg']
-                   for q,target in zip(fb['joint_rad'],startup['target_joint_deg'])):
+            joints = [math.degrees(q) for q in fb['joint_rad']]
+            if release_at_rest:
+                if baseline is None:
+                    baseline = joints
+                if (d.get('motion_status') != 0 or monitor.update(fb, t)
+                        or any(abs(drive['speed_mrad_s']) > check['joint_speed_mrad_s'] for drive in d['drives'])
+                        or max(abs(a-b) for a,b in zip(joints,baseline)) > startup['joint_still_deg']):
+                    raise ValueError('机械臂未停稳，无法原地张爪')
+                # After the first jaw command, 0x159 also carries our own writes.
+                control_ids = [*range(0x150, 0x159), *range(0x15a, 0x160), 0x471, 0x47d]
+                if not release_sent:
+                    control_ids.append(0x159)
+                if any(self.raw.last.get(i, -1e9) >= started for i in control_ids):
+                    raise ValueError('原地张爪时检测到其他机械臂控制指令')
+            elif any(abs(q-target)>startup['ready_tolerance_deg']
+                     for q,target in zip(joints,startup['target_joint_deg'])):
                 raise ValueError('夹爪对齐期间关节偏离初态')
             measured = fb['width_m']
             effort = d.get('gripper_effort_raw')
             if type(effort) not in (int,float) or not math.isfinite(effort):
                 raise ValueError(f'夹爪力矩反馈无效：原值 {effort!r}，实测 {measured*1000:.1f} mm，'
                                  f'初态目标 {goal*1000:g} mm')
-            if d.get('gripper_hold_target_m') is not None:
-                raise ValueError(f'夹爪仍在保持已夹物体：实测 {measured*1000:.1f} mm，'
-                                 f'力矩原值 {effort}，初态目标 {goal*1000:g} mm')
+            if not release_at_rest and d.get('gripper_hold_target_m') is not None:
+                raise ValueError('夹爪仍在保持夹持。请确认木块已放稳或夹爪为空后，再回初态并张爪。')
             stamp = d.get('gripper_source_s')
             if (not d.get('gripper_valid') or type(stamp) not in (int,float)
                     or not 0 <= t-stamp <= s['max_feedback_age_s']
@@ -285,22 +294,34 @@ class PiperRobot:
             if stamp == last_stamp:
                 time.sleep(period)
                 continue
+            if release_at_rest and t-started < startup['preflight_s']:
+                time.sleep(period)
+                continue
             if last_stamp is not None and stamp-last_stamp > s['max_feedback_age_s']:
                 stable_since = None
             last_stamp = stamp
             measured_raw = round(measured * units)
-            error_raw = abs(goal_raw-measured_raw)
+            error_raw = max(0, goal_raw-measured_raw) if release_at_rest else abs(goal_raw-measured_raw)
             if last_target is None:
-                last_target = measured
+                last_target = min(goal, measured) if release_at_rest else measured
                 progress_stamp, progress_error = stamp, error_raw
             elif progress_error-error_raw >= max(1, drift_raw):
                 # Only new measured progress towards the goal extends the deadline.
                 progress_stamp, progress_error = stamp, error_raw
+            if release_at_rest:
+                last_target = min(goal, max(last_target, measured))
             error = goal - last_target
             step = s['gripper_speed_m_s'] * period
             next_target = goal if abs(error)<=step else last_target + math.copysign(step, error)
-            if next_target != last_target and abs(next_target-measured) <= lead:
+            if (next_target != last_target and abs(next_target-measured) <= lead
+                    and (not release_at_rest or round(next_target*units) > measured_raw)):
+                if not may_continue():
+                    raise InterruptedError('夹爪对齐已取消')
+                before_send()
+                self._gripper_hold_target_m = None
+                self._gripper_control_state = 'opening'
                 self.arm.GripperCtrl(round(next_target*units),effort_limit,1,0)
+                release_sent = True
                 last_target = next_target
                 if last_target == goal:
                     progress_stamp = stamp
@@ -311,6 +332,8 @@ class PiperRobot:
                 if high-low > drift_raw:
                     stable_since, low, high = stamp, measured_raw, measured_raw
                 elif stamp-stable_since >= check['stable_s']:
+                    self._gripper_hold_target_m = None
+                    self._gripper_control_state = 'open'
                     return fb
             else:
                 stable_since = None

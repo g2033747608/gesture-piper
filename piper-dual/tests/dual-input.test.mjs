@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {configureControls} from '../web/control-config.js';
 import {DualHands} from '../web/dual-input.js';
-import {SingleInteractionState} from '../web/single-interaction-state.js';
+import {SingleInteractionState,stationGestureParameters} from '../web/single-interaction-state.js';
 
 const config=JSON.parse(readFileSync(new URL('../config/control.json',import.meta.url)));
-configureControls(config.gesture,config.transport);
+configureControls(stationGestureParameters(config.gesture),config.transport);
 for (const swapped of [false,true]) test('two independent hands, swapped='+swapped,()=>{
   const l=swapped?'right':'left', r=swapped?'left':'right';
   const engines=new DualHands({left:l,right:r});
@@ -38,7 +38,7 @@ function preparedHands(mode='XY_HOLD') {
       anchor:[.5,.5],lastWrist:[.5,.5],lastCapture:8000,lastId:'base',recoverySince:7000,recoveryCount:10});
   }
   for(const side of ['left','right'])prepare(hands.engines[side],side);
-  const single=new SingleInteractionState({xy_smoothing_ms:150,motion_gain:4});
+  const single=new SingleInteractionState({xy_smoothing_ms:150,motion_gain:config.gesture.motion_gain*2});
   prepare(single,'left');
   const makeFrame=(t,gesture,u,v,right='ILoveYou')=>({measurement_id:String(t),capture_epoch_ms:t,
     accepted_recognition:true,hands:[[gesture,'left',u,v],[right,'right',u,v]].filter(([g])=>g).map(([g,raw_label,x,y])=>
@@ -46,7 +46,7 @@ function preparedHands(mode='XY_HOLD') {
   return {hands,single,makeFrame};
 }
 
-test('both arms apply fourfold XY gain with diagonal smoothing and preserve the Z gain',()=>{
+test('both arms match single-arm XY smoothing and vertical gain',()=>{
   const {hands,single,makeFrame}=preparedHands();
   for(const [i,x,y] of [[1,.503,.503],[2,.506,.507],[3,.511,.510]]){
     const t=8000+i*40,m=makeFrame(t,'ILoveYou',x,y);
@@ -56,18 +56,18 @@ test('both arms apply fourfold XY gain with diagonal smoothing and preserve the 
   }
   const vertical=preparedHands('Z_CLOSE');
   const z=vertical.hands.update(vertical.makeFrame(8040,'Closed_Fist',.5,.504,'Closed_Fist'),8042,.8);
-  assert.ok(Math.abs(z.left.delta[2]+.004*.8*config.gesture.motion_gain)<1e-12);
+  assert.ok(Math.abs(z.left.delta[2]+.004*.8*config.gesture.motion_gain*2)<1e-12);
   assert.deepEqual(z.left.delta,z.right.delta);
 });
 
-test('doubling the former XY gain still clips each hand to the same step limit',()=>{
+test('single-arm gain clips both hands at the same step limit',()=>{
   const {hands,makeFrame}=preparedHands();
   const small=hands.update(makeFrame(8040,'ILoveYou',.5022,.5),8042,.6);
-  const prior=.0022*.6*2;
-  assert.ok(Math.abs(small.left.delta[1]-2*prior)<1e-12);
+  const expected=.0022*.6*2*config.gesture.motion_gain;
+  assert.ok(Math.abs(small.left.delta[1]-expected)<1e-12);
   assert.deepEqual(small.right.delta,small.left.delta);
   const fast=preparedHands();
-  const clipped=fast.hands.update(fast.makeFrame(8040,'ILoveYou',.5022,.5),8042,1);
+  const clipped=fast.hands.update(fast.makeFrame(8040,'ILoveYou',.52,.5),8042,1);
   for(const side of ['left','right'])assert.ok(Math.abs(Math.hypot(...clipped[side].delta)-config.gesture.max_step_m)<1e-12);
 });
 

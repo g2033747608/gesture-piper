@@ -151,11 +151,13 @@ def application(hub):
 
     @app.get('/')
     def index():
-        return send_from_directory(str(hub.single_root/'web'),'single_pick.html')
+        root=ROOT if hub.selected=='dual' else hub.single_root
+        return send_from_directory(str(root/'web'),'single_pick.html')
 
     @app.get('/assets/<path:name>')
     def assets(name):
-        return send_from_directory(str(hub.single_root/'web'),name)
+        root=ROOT if hub.selected=='dual' else hub.single_root
+        return send_from_directory(str(root/'web'),name)
 
     @app.get('/shared/info')
     def info():
@@ -197,7 +199,8 @@ def application(hub):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument('--single-root',type=Path,default=Path.home()/'piper')
+    single=ROOT.parent if (ROOT.parent/'collection/service.py').is_file() else Path.home()/'piper'
+    p.add_argument('--single-root',type=Path,default=Path(os.environ.get('PIPER_SINGLE_ROOT') or single))
     p.add_argument('--mode',choices=['mock','live','read-only'],default='live')
     p.add_argument('--first',choices=['single','dual'],default='dual')
     p.add_argument('--auto-single',action='store_true')

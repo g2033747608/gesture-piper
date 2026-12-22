@@ -16,9 +16,9 @@ function bench() {
   let time = 10000, latest;
   const elements = {};
   const scope = {
-    sides, ready:true, calibrated:true, token:null, owningHome:false,
+    sides, hands, activeEpisode:null, ready:true, calibrated:true, token:null, owningHome:false,
     working:false, stopping:false,
-    status:{active:false, home:null, task_ready:true, mode:'live', stopping:false,
+    status:{phase:"idle",active:false, home:null, task_ready:true, mode:'live', stopping:false,
       arms:{left:{teleop_ready:true,arm_healthy:true},right:{teleop_ready:true,arm_healthy:true}}},
     config:{gesture:config.gesture},
     $:id => elements[id] ??= {}, Date:{now:() => time+2},
